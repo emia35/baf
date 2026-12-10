@@ -13029,17 +13029,17 @@ const SIM_PROFILS = [
   {
     idx: 0,
     nom: 'Léo · 19 ans',
-    desc: 'TSA sans déficience intellectuelle · Accueil en institution · Difficultés aux transitions et aux changements imprévus · 15 épisodes sur 3 semaines'
+    desc: 'TSA sans déficience intellectuelle · Accueil en institution · Difficultés aux transitions et aux changements imprévus'
   },
   {
     idx: 1,
     nom: 'Naomie · 32 ans',
-    desc: 'TSA + déficience intellectuelle modérée · Accueil en institution (Lun–Mar–Jeu–Ven) · Communication par pictogrammes · Très sensible aux changements imprévus et aux séparations · 15 épisodes'
+    desc: 'TSA + déficience intellectuelle modérée · Accueil en institution (Lun–Mar–Jeu–Ven) · Communication par pictogrammes · Très sensible aux changements imprévus et aux séparations'
   },
   {
     idx: 2,
     nom: 'Tom · 14 ans',
-    desc: 'TSA profil Asperger, anxiété sévère · Scolarisé avec AESH · Difficultés en récréation et aux transitions de salle · Très fort en mathématiques · 15 épisodes'
+    desc: 'TSA profil Asperger, anxiété sévère · Scolarisé avec AESH · Difficultés en récréation et aux transitions de salle · Très fort en mathématiques'
   }
 ];
 
@@ -13052,6 +13052,7 @@ function ouvrirSimModal() {
     <button class="sim-profil-card" onclick="simulerProfil(${p.idx})">
       <div class="spn">${esc(p.nom)}</div>
       <div class="spd">${esc(p.desc)}</div>
+      <div class="spd"><b>${PROFILS_SIM[p.idx].nbEvenements} épisodes sur ${PROFILS_SIM[p.idx].moisDeRecueil} mois</b> · ${esc(DEMO_SIM[p.idx].resume)}</div>
     </button>`).join('');
 
   overlay.style.display = 'flex';
@@ -13399,6 +13400,174 @@ const PROFILS_SIM = [
   }
 ];
 
+/* ── Ce qui rend les dossiers simulés complets (passe 259) ──────────────────────────
+   Un dossier de démonstration doit remplir toute la BAF : Découper, Catégoriser sur trois niveaux, la mise en commun,
+   la synthèse et l'ICAF. Tout est inventé, et reproductible d'un chargement à l'autre.
+   aFaire : épisodes laissés vierges, pour montrer le travail en direct. decoupes : épisodes rangés dans Découper. */
+const DEMO_SIM = [
+  { // Léo : la démonstration complète, avec une mise en commun à ouvrir.
+    resume: 'démonstration complète, avec un double codage à ouvrir', aFaire: 3, doubleCodage: true,
+    familles: {
+      antecedents: [['Une demande ou une règle', ['Consigne ou demande', 'Attente sans repère']], ['Un changement', ['Transition / fin activité', 'Changement imprévu']], ['Le corps et les sens', ['Contact ou proximité', 'Surcharge sensorielle']]],
+      consequences: [['Quelque chose s\'arrête ou s\'éloigne', ['Évitement de la demande', 'Retrait du groupe', 'Évitement d\'une situation']], ['Quelque chose arrive', ['Attention exclusive', 'Obtention d\'un délai']]],
+      interventions: [['Poser un cadre', ['Rappel du cadre', 'Préavis et négociation']], ['Laisser de l\'espace', ['Laisser ou attendre', 'Retrait proposé']], ['Agir auprès de lui', ['Relais de professionnel', 'Contenance physique']]]
+    },
+    details: {antecedents: {'Changement imprévu': [['Personne remplacée', /remplac/i], ['Activité annulée', /annul/i]], 'Surcharge sensorielle': [['Bruit', /sonore|bruit/i]]}},
+    definitions: {antecedents: {'Attente sans repère': 'On lui demande d\'attendre sans dire jusqu\'à quand.', 'Transition / fin activité': 'Passage d\'une activité à une autre, annoncé ou non.'}, cp: {'Fuite': 'Quitte la pièce sans prévenir.', 'Refus et opposition': 'Refuse en parole ou en restant sur place, sans geste vers autrui.'}, consequences: {'Évitement de la demande': 'La consigne ou l\'activité demandée n\'a finalement pas lieu.'}}
+  },
+  { // Naomie : analyse faite, sans double codage.
+    resume: 'analyse faite, quelques épisodes à découper en direct', aFaire: 4,
+    familles: {
+      antecedents: [['La présence des autres', ['Séparation', 'Changement de personne']], ['L\'environnement', ['Surcharge sensorielle', 'Objet ou repère manquant']], ['Ce qu\'on lui demande', ['Fin d\'activité appréciée']]],
+      consequences: [['Quelque chose s\'arrête ou s\'éloigne', ['Arrêt de l\'activité', 'Retrait de la demande', 'Retrait du groupe', 'Évitement d\'une situation']], ['Quelque chose arrive', ['Attention exclusive', 'Obtention de l\'objet']]],
+      interventions: [['Aider à comprendre', ['Support visuel']], ['Aider à se réguler', ['Support sensoriel', 'Retrait de la demande']], ['Contraindre', ['Insistance verbale', 'Séparation physique']]]
+    },
+    details: {antecedents: {'Surcharge sensorielle': [['Musique forte', /musique/i], ['Réfectoire', /réfectoire/i]]}},
+    definitions: {antecedents: {'Séparation': 'Départ d\'une personne attachante, ou passage qui l\'annonce.'}, cp: {'Fuite et repli': 'S\'éloigne ou se cache, et n\'en sort pas à la demande.'}}
+  },
+  { // Tom : un début de recueil, pour montrer que la BAF ne conclut pas trop tôt.
+    resume: 'début de recueil : la BAF ne conclut pas encore', decoupes: 3
+  }
+];
+const CAT_EVITEMENT_SIM = 'Évitement d\'une situation';
+// Découper les premiers épisodes comme le ferait un analyste : tout ce qui est clair rangé, le reste en « Non retenu ».
+function decouperSimulation(evts, demo) {
+  const n = demo.decoupes !== undefined ? demo.decoupes : evts.length - (demo.aFaire || 0);
+  state.m3.sequences = {}; state.m3.decoupages = {}; state.m3.decoupagesVolets = {};
+  evts.slice(0, n).forEach((evt, i) => {
+    const seq = propositionSequence(evt);
+    const ajoute = (liste, champ) => { const c = citDeChamp(evt, champ); if (c) liste.push(c); return c; };
+    ajoute(seq.contexte, evt.avantLoin ? 'avantLoin' : 'resumes.contexte');
+    const p0 = seq.phases[0];
+    // Une fois sur quatre, ce qui a été obtenu l'a été par l'intervention qui a apaisé.
+    const apaise = p0.interventions.length && (evt.interventions[0] || {}).effet === 'Diminution de la tension' && i % 4 === 0;
+    if (evt.obtenu) { const c = ajoute(apaise ? p0.suites : seq.consequence, 'obtenu'); if (c && apaise) c.iv = p0.interventions[0].id; }
+    ajoute(seq.consequence, 'evite');
+    ajoute(seq.consequence, 'resumes.consequence');
+    seq.termine = true;
+    seq.ecarte = passagesRestants(evt, seq);
+    projeterSequence(evt, seq);
+    seq.empreinte = empreinteStores(evt);
+    state.m3.sequences[evt.id] = seq;
+  });
+}
+// Regrouper les catégories en familles, détailler au troisième niveau, définir, et poser quelques « Ne sait pas ».
+function structurerSimulation(demo) {
+  Object.keys(state.m3.categories).forEach(volet => {
+    const cats = state.m3.categories[volet];
+    const trouver = nom => Object.keys(cats).find(id => cats[id].nom === nom);
+    ((demo.familles || {})[volet] || []).forEach((f, k) => {
+      const enfants = f[1].map(trouver).filter(Boolean);
+      if (!enfants.length) return;
+      const id = 'cat_sim_' + volet + '_f' + k;
+      cats[id] = {nom: f[0], color: CAT_COLORS[k % CAT_COLORS.length], items: []};
+      enfants.forEach(e => { cats[e].parent = id; cats[e].color = cats[id].color; });
+    });
+    const details = (demo.details || {})[volet] || {};
+    const textes = {};
+    if (Object.keys(details).length) extraireItems(volet).forEach(it => { textes[it.id] = it.texte; });
+    Object.keys(details).forEach(nom => {
+      const mere = trouver(nom);
+      if (!mere) return;
+      details[nom].forEach((d, k) => {
+        const pris = cats[mere].items.filter(i => d[1].test(textes[i] || ''));
+        if (!pris.length) return;
+        cats[mere + '_d' + k] = {nom: d[0], color: cats[mere].color, parent: mere, items: pris};
+        cats[mere].items = cats[mere].items.filter(i => pris.indexOf(i) === -1);
+      });
+    });
+    const definitions = (demo.definitions || {})[volet] || {};
+    Object.keys(definitions).forEach(nom => { const id = trouver(nom); if (id) cats[id].definition = definitions[nom]; });
+    // L'ordre : chaque famille suivie de ses catégories.
+    const ordre = Object.keys(cats).filter(id => !cats[id].parent).reduce((l, id) => l.concat(id, descendantsDans(cats, id)), []);
+    const gardees = {};
+    ordre.forEach(id => { gardees[id] = cats[id]; });
+    state.m3.categories[volet] = gardees;
+  });
+  if (!demo.familles) return;
+  [['antecedents', 2], ['interventions', 1]].forEach(x => {
+    const cats = state.m3.categories[x[0]];
+    const ids = extraireItems(x[0]).filter(it => !it.vide && catDunItem(x[0], it.id).length).map(it => it.id);
+    for (let k = 0; k < x[1] && ids[7 * k + 5]; k++) {
+      assurerNsp(x[0]).items.push(ids[7 * k + 5]);
+      exclusiviteNsp(state.m3.categories[x[0]] || cats, ids[7 * k + 5], NSP);
+    }
+  });
+}
+/* Une mise en commun à ouvrir : deux primo codages qui diffèrent sur quelques points choisis, et une typologie commune presque
+   finie (une catégorie de B pas encore reprise, quelques éléments encore à ranger). */
+function doubleCodageSimulation() {
+  const copie = () => clone(state.m3.categories);
+  const A = copie(), B = copie();
+  const id = (c, volet, nom) => Object.keys(c[volet]).find(k => c[volet][k].nom === nom);
+  const renommer = (volet, de, vers) => { const k = id(B, volet, de); if (k) B[volet][k].nom = vers; };
+  renommer('antecedents', 'Attente sans repère', 'Temps vide');
+  renommer('consequences', 'Évitement de la demande', 'Il échappe à la consigne');
+  renommer('interventions', 'Laisser ou attendre', 'Ne rien faire');
+  const deplacer = (volet, de, vers, n) => {
+    const a = id(B, volet, de), b = id(B, volet, vers);
+    if (a && b) B[volet][b].items = B[volet][b].items.concat(B[volet][a].items.splice(0, n));
+  };
+  deplacer('antecedents', 'Consigne ou demande', 'Transition / fin activité', 3);
+  deplacer('cp', 'Refus et opposition', 'Fuite', 2);
+  deplacer('consequences', 'Retrait du groupe', 'Attention exclusive', 2);
+  const seul = id(B, 'interventions', 'Retrait proposé');
+  if (seul) B.interventions.cat_sim_b_calme = {nom: 'Proposer le calme', color: B.interventions[seul].color, items: B.interventions[seul].items.splice(0, 3)};
+  Object.keys(state.m3.categories).forEach(volet => {
+    const C = state.m3.categories[volet];
+    Object.keys(C).forEach(k => { if (k !== NSP) C[k].sources = ['A', 'B'].filter(slot => (slot === 'A' ? A : B)[volet][k]).map(slot => ({slot, id: k})); });
+  });
+  // Ce qu'il reste à discuter : trois antécédents et trois conséquences sans catégorie commune.
+  ['antecedents', 'consequences'].forEach(volet => {
+    const C = state.m3.categories[volet];
+    const k = Object.keys(C).find(c => c !== NSP && C[c].items.length > 4);
+    if (k) C[k].items.splice(-3);
+  });
+  const copieDe = (nom, categories) => ({nom, fichier: 'Primo codage fictif — ' + nom, categories, evenements: state.m2.evenements.map(e => e.id),
+    decoupages: clone(state.m3.decoupages || {}), decoupagesVolets: clone(state.m3.decoupagesVolets || {})});
+  state.comparaison = {A: copieDe('Codeur A', A), B: copieDe('Codeur B', B)};
+}
+/* ── L'ICAF de chaque dossier simulé : une cotation inventée, signalée comme telle. Chaque chaîne suit l'ordre des critères d'un
+   item (1 présent, 0 absent) ; les items sont ceux de DIMS, de A1 à F3. ── */
+const ICAF_SIM = [
+  [ {qui: 'Cotateur fictif 1 (démonstration)', s: '11110 11111110 10010 1110110010 1110 110011 11111110 110110 11011 11010 111110 1001 111010 1111110 11101100 11101 111011 11111',
+     c: {'A1-4': 'La méthode de recueil est dite : grilles remplies par l\'équipe.', 'A2-7': 'Léo n\'a pas été consulté, et rien ne dit pourquoi.', 'C3-2': 'Les points de bascule restent à explorer.', 'D2-1': 'Contingences synthétiques non envisagées.', 'E2-3': 'La co-construction avec Léo manque.'}},
+    {qui: 'Cotateur fictif 2 (démonstration)', s: '11100 11111110 10000 1100110000 1110 110011 11111100 110100 11010 11010 111100 1001 111000 1111100 11101100 11101 111010 11111',
+     c: {'A3-3': 'Les comportements adaptés ne sont presque pas décrits.', 'E1-5': 'La modification des conséquences est à peine abordée.'}} ],
+  [ {qui: 'Cotateur fictif (démonstration)', s: '11100 11011110 10000 1111100000 1100 110011 11011100 110100 10010 11000 111000 1000 110000 1101000 10100000 11000 110010 11010',
+     c: {'A4-2': 'Le profil communicationnel est décrit (pictogrammes) et pris en compte.', 'C2-4': 'Les renforcements involontaires ne sont pas identifiés.', 'E2-5': 'Aucune modalité d\'évaluation des préconisations.', 'F2-3': 'Peu lisible pour la famille en l\'état.'}} ],
+  [ {qui: 'Cotateur fictif (démonstration)', s: '11000 10010000 00000 0000000000 1000 000001 10011000 000000 00000 00000 100000 0000 100001 0000000 00000000 00000 101000 10000',
+     c: {'A2-6': 'Neuf épisodes sur un mois : trop peu pour conclure.', 'C1-3': 'Pas encore de régularité étayée.', 'D3-5': 'Les limites sont dites : recueil à poursuivre.'}} ]
+];
+function raterSimulation(r, k, prenom, marque) {
+  const dims = initDims(), suites = r.s.split(' ');
+  let i = 0;
+  dims.forEach(d => d.items.forEach(it => {
+    const suite = suites[i++] || '';
+    it.scores = it.subItems.map((_, j) => suite[j] === '1' ? 1 : suite[j] === '0' ? 0 : null);
+    it.comments = it.subItems.map((_, j) => r.c[it.code + '-' + j] || '');
+  }));
+  return {id: k + 1, label: 'Cotation ' + (k + 1), dims, meta: {id: prenom, rater: r.qui, date: '2026-09-01'}, coll: DIMS.map(() => false), fictif: marque};
+}
+// Une cotation commencée par quelqu'un n'est jamais écrasée ; une cotation fictive ou vide, si.
+function cotationRemplacable() {
+  return S.raters.every(r => r.fictif || !r.dims.some(d => d.items.some(it => it.scores.some(v => v !== null && v !== undefined) || it.comments.some(c => c))));
+}
+function poserIcafSimulation(idx) {
+  if (!ICAF_SIM[idx] || !cotationRemplacable()) return false;
+  S.mode = 'baf';
+  S.baf = clone(state);
+  S.bafMeta = computeBafMeta(S.baf);
+  S.raters = ICAF_SIM[idx].map((r, k) => raterSimulation(r, k, state.m1.prenom || '', state.idDossier || true));
+  S.tab = 0;
+  updateBafBadge();
+  return true;
+}
+// Une cotation fictive ne suit pas un autre dossier.
+function oublierIcafFictif(idDossier) {
+  if (S.raters.length && S.raters.every(r => r.fictif && r.fictif !== idDossier)) { S.raters = []; S.tab = 0; }
+}
+
 function simuler(idx){
   /* Générateur de dossiers fictifs.
      Les anciens profils étaient des listes d'épisodes écrits à la main, avec
@@ -13490,7 +13659,7 @@ function simuler(idx){
       if (cdPost) noter('cp', cdPost.texte, cdPost.cat);
       interventions.push({
         id:'iv_sim_'+i+'_'+k, texte: iv.texte, effet,
-        precision: effetNeedsCdPost(effet) ? '' : (alea() < 0.3 ? 'Apaisement progressif sur une dizaine de minutes.' : ''),
+        precision: (effetNeedsCdPost(effet) || alea(), ''),
         cdPostIntervention: cdPost ? cdPost.texte : ''
       });
     }
@@ -13599,6 +13768,18 @@ function simuler(idx){
   state.m2.brouillons = [];
   state.m3 = {sous:'cp', categories:{cp:{},contexte:{},antecedents:{},declencheurs:{},consequences:{},interventions:{}}, _idsMigratedV2:true, _antecedentsFusionnes:true, _contexteSepare:true};
   state.m4 = {sous:'pattern', patterns:[], gradations:[], vase:{monte:[],descend:[],texte:''}, paliers:{}, courbeJour:null};
+  // La mise en commun du dossier remplacé ne suit pas.
+  delete state.comparaison;
+  delete state.codage;
+  const demo = DEMO_SIM[idx] || {};
+  decouperSimulation(evts, demo);
+  const laisses = new Set(demo.aFaire ? evts.slice(evts.length - demo.aFaire).map(e => e.id) : []);
+  P.evitements.forEach(t => noter('consequences', t, CAT_EVITEMENT_SIM));
+  // Le texte découpé n'a plus les préfixes de la case (« Obtenu : ») ni l'effet en suffixe : on compare sans eux.
+  const parTexte = {};
+  Object.keys(indexCat).forEach(v => { parTexte[v] = {}; Object.keys(indexCat[v]).forEach(t => { parTexte[v][nmElement(t)] = indexCat[v][t]; parTexte[v][nmElement(t.replace(/^Obtenu : /, ''))] = indexCat[v][t]; }); });
+  // Une intervention suivie d'un nouveau comportement devient l'antécédent de la phase suivante.
+  P.interventions.forEach(iv => { parTexte.antecedents[nmElement(iv.texte)] = 'Intervention de l\'adulte'; });
 
   // ── Catégorisation calculée ───────────────────────────────────────────
   // On relit les items comme le fait le module Organiser, et on range chacun
@@ -13608,9 +13789,8 @@ function simuler(idx){
     const parNom = {};
     let n = 0;
     extraireItems(volet).forEach(item => {
-      if (item.vide) return;
-      // Les textes sont préfixés à l'extraction ("Obtenu : ", "État avant : ")
-      const cat = indexCat[volet][item.texte] || indexCat[volet]['Obtenu : ' + item.texte] || indexCat[volet]['(contexte) ' + item.texte];
+      if (item.vide || laisses.has((evts[item.evtIdx] || {}).id)) return;
+      const cat = parTexte[volet][nmElement(item.texte)];
       if (!cat) return;
       if (!parNom[cat]) {
         parNom[cat] = 'cat_sim_' + volet + '_' + (n++);
@@ -13619,6 +13799,9 @@ function simuler(idx){
       state.m3.categories[volet][parNom[cat]].items.push(item.id);
     });
   });
+
+  structurerSimulation(demo);
+  if (demo.doubleCodage) doubleCodageSimulation();
 
   // ── Interprétation : quelques patterns tirés de ce qui ressort ─────────
   const idCat = (volet, nom) => Object.keys(state.m3.categories[volet]).find(k => state.m3.categories[volet][k].nom === nom) || '';
@@ -13650,10 +13833,11 @@ function simuler(idx){
   refreshM2List();
   refreshAccueilBadges();
   refreshSynthese();
+  const icaf = poserIcafSimulation(idx);
   showToast('Dossier simulé — ' + P.prenom + ' (' + evts.length + ' épisodes sur ' + P.moisDeRecueil + ' mois).');
   // On reste dans l'outil d'où la simulation a été lancée : un dossier fictif
   // se charge comme un fichier, il ne renvoie pas ailleurs.
-  if (outilCourant === 'idc') { chargerDossierOuvertDansOutil2(); return; }
+  if (outilCourant === 'idc') { if (icaf) goMain(); else chargerDossierOuvertDansOutil2(); return; }
   route('baf-accueil');
 }
 
@@ -16491,6 +16675,8 @@ const _CONTROLES = [
     const labels = etiquettesCD();
     const anomalies = [];
     (state.m2.evenements || []).forEach((evt, idx) => {
+      // Un épisode découpé numérote ses CD par phase (CD n.p.k) : ce contrôle vaut pour les autres.
+      if (((state.m3 || {}).sequences || {})[evt.id]) return;
       const st = structureCD(evt);
       st.cds.forEach((cd, k) => {
         if (labels[cd.id] !== 'CD ' + (idx + 1) + '.' + (k + 1)) anomalies.push(cd.id + '=' + labels[cd.id]);
@@ -16872,6 +17058,39 @@ const _CONTROLES = [
       return _bancEgal('niveau 1 | niveau 2 | camembert | parts | « Ne sait pas » à part', 'Demande=2 | Demande › Rangement=1,Demande › Toilette=1 | 1 | 1 | true',
         [lire(1), lire(2), d.querySelectorAll('.synth-cam').length, d.querySelectorAll('.synth-cam li').length, /hors du graphique/.test(d.textContent)].join(' | '));
     } finally { Object.assign(synthVue, vue); evts.splice(0, evts.length, ...sauveEvts); state.m3 = JSON.parse(sauve); }
+  }},
+  {nom:'Dossiers simulés : chacun remplit la BAF, ICAF fictif compris', test: () => {
+    // Joué sur le seul premier dossier du banc : ce contrôle fabrique ses propres dossiers.
+    const sauve = JSON.stringify(state), sauveS = {raters: S.raters, tab: S.tab, mode: S.mode, baf: S.baf, bafMeta: S.bafMeta};
+    const vrais = [persist, showToast, route, refreshSynthese, loadM1FromState, refreshM2List, refreshAccueilBadges, updateBafBadge];
+    persist = showToast = route = refreshSynthese = loadM1FromState = refreshM2List = refreshAccueilBadges = updateBafBadge = () => {};
+    try {
+      const vus = [0, 1, 2].map(i => {
+        S.raters = []; S.tab = 0;
+        simuler(i);
+        const m3 = state.m3, evts = state.m2.evenements, demo = DEMO_SIM[i];
+        const termines = Object.values(m3.sequences).filter(q => q.termine).length;
+        const complet = S.raters.length === ICAF_SIM[i].length && S.raters.every(r => r.dims.every(d => d.items.every(it => it.scores.every(v => v === 0 || v === 1))));
+        const longueurs = ICAF_SIM[i].every(r => r.s.split(' ').map(x => x.length).join() === initDims().flatMap(d => d.items.map(it => it.subItems.length)).join());
+        const bornes = demo.familles
+          ? ['cp', 'antecedents', 'consequences', 'interventions'].every(v => extraireItems(v).filter(it => !it.vide).filter(it => !catDunItem(v, it.id).length).length <= extraireItems(v).length * 0.2) &&
+            Object.keys(m3.categories.antecedents).some(id => niveauDans(m3.categories.antecedents, id) === 2) &&
+            ((m3.categories.antecedents.nsp || {}).items || []).length > 0
+          : true;
+        return [termines === (demo.decoupes !== undefined ? demo.decoupes : evts.length - demo.aFaire), complet, longueurs, bornes, !!state.comparaison === !!demo.doubleCodage].join(',');
+      });
+      // Une cotation commencée par quelqu'un reste ; une fictive ne suit pas un autre dossier.
+      S.raters = [{id: 1, label: 'Cotation 1', dims: initDims(), meta: {id: '', rater: 'Moi', date: ''}, coll: []}];
+      S.raters[0].dims[0].items[0].scores[0] = 1;
+      const garde = !poserIcafSimulation(0) && S.raters[0].meta.rater === 'Moi';
+      S.raters = []; poserIcafSimulation(1); oublierIcafFictif('autre-dossier');
+      return _bancEgal('Léo | Naomie | Tom | cotation humaine gardée | fictive oubliée', 'true,true,true,true,true|true,true,true,true,true|true,true,true,true,true|true|0', [].concat(vus, garde, S.raters.length).join('|'));
+    } finally {
+      [persist, showToast, route, refreshSynthese, loadM1FromState, refreshM2List, refreshAccueilBadges, updateBafBadge] = vrais;
+      const avant = JSON.parse(sauve);
+      Object.keys(state).forEach(k => delete state[k]); Object.assign(state, avant);
+      Object.assign(S, sauveS);
+    }
   }},
   {nom:'Export pour le bilan (passe 250) : un vrai .docx, le déclaratif en entier, les graphiques en images, un XML que Word sur téléphone accepte', test: () => {
     const evts = state.m2.evenements, sauve = evts.slice();
@@ -23854,7 +24073,10 @@ function supprimerAnciensCodages() {
 function socleACategorisation() {
   ensureM3();
   const cats = state.m3.categories || {};
-  const nCats = Object.keys(cats).reduce((n, v) => n + Object.keys(cats[v] || {}).length, 0);
+  // La carte « Ne sait pas » vide est toujours là : elle ne compte pas.
+  const nCats = Object.keys(cats).reduce((n, v) => n + Object.keys(cats[v] || {}).filter(id => id !== NSP || (cats[v][id].items || []).length).length, 0);
+  // Une fois la catégorisation prise, le découpage reste dans le socle : il ne suffit plus à la proposer une seconde fois.
+  if (!nCats && ['A', 'B'].some(slot => ((state.comparaison || {})[slot] || {}).duSocle)) return false;
   const dec = Object.keys(state.m3.decoupages || {}).length +
     Object.keys(state.m3.decoupagesVolets || {}).reduce((n, v) => n + Object.keys(state.m3.decoupagesVolets[v] || {}).length, 0);
   return nCats > 0 || dec > 0;
@@ -23899,6 +24121,7 @@ function prendreCategorisationDuSocle(slot, sansDemande) {
   state.comparaison[slot] = {
     nom: (avant && avant.nom) || ('Codeur ' + slot),
     fichier: 'Catégorisation de ce fichier socle, le ' + new Date().toLocaleDateString('fr-FR'),
+    duSocle: true,
     exporte: maintenant,
     importe: maintenant,
     evenements: (state.m2.evenements || []).map(e => e && e.id).filter(Boolean),
@@ -25241,6 +25464,22 @@ function svgActiviteCode() {
 }
 
 const NOTES_VERSION = [
+  {
+    date: '2026-12-10',
+    version: 'v2026.12.10-9',
+    titre: "Les dossiers simulés remplissent toute la BAF, avec un indice de confiance fictif",
+    corps: `
+<p>Pour qu’Arthur et Émilie puissent présenter la BAF de bout en bout avec un dossier inventé.</p>
+<ul>
+<li><b>Léo</b> : la démonstration complète. 49 épisodes découpés sur 52 (trois à faire en direct), catégories sur plusieurs niveaux avec des définitions et des « Ne sait pas », un double codage à ouvrir.</li>
+<li><b>Naomie</b> : analyse faite, quatre épisodes à découper.</li>
+<li><b>Tom</b> : un début de recueil, pour montrer que la BAF ne conclut pas avec trop peu de données.</li>
+<li><b>Indice de confiance</b> : chacun a sa cotation fictive (deux cotateurs pour Léo). Une cotation commencée par quelqu’un n’est jamais écrasée.</li>
+<li>Les cartes de choix annoncent le bon nombre d’épisodes.</li>
+<li>Corrigé : sur un fichier déjà découpé, « Prendre la catégorisation de ce fichier » restait proposé après avoir été utilisé.</li>
+</ul>
+`
+  },
   {
     date: '2026-12-10',
     version: 'v2026.12.10-8',
@@ -28411,10 +28650,14 @@ document.querySelectorAll('.idc-nav-btn').forEach(btn=>{
    Un seul endroit ouvre désormais une cotation : la divergence ne peut plus
    revenir par distraction. */
 function ouvrirCotation(baf){
+  oublierIcafFictif(baf && baf.idDossier);
   S.mode = 'baf';
   S.baf = baf;
   S.bafMeta = computeBafMeta(baf);
   const prenom = (baf && baf.m1 && baf.m1.prenom) || '';
+  // La cotation n'est pas gardée d'une visite à l'autre : un dossier simulé retrouve la sienne.
+  const sim = baf && baf.origineDossier === 'simulation' ? PROFILS_SIM.findIndex(p => p.prenom === prenom) : -1;
+  if (!S.raters.length && ICAF_SIM[sim]) S.raters = ICAF_SIM[sim].map((r, k) => raterSimulation(r, k, prenom, baf.idDossier || true));
   if (!S.raters.length) {
     S.raters = [{id:1, label:'Cotation 1', dims:initDims(), meta:{id:prenom, rater:'', date:new Date().toISOString().slice(0,10)}, coll:DIMS.map(()=>false)}];
   } else if (prenom && !S.raters[0].meta.id) {
@@ -28451,6 +28694,7 @@ function majEntreeDossierOuvert(){
 }
 
 function demarrerSansBAF(){
+  oublierIcafFictif(null);
   S.mode='libre';
   S.baf=null;
   S.bafMeta={};
