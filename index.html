@@ -238,6 +238,10 @@ try { if (window.top !== window.self) { void window.top.location.href; } } catch
   html[data-theme="sombre"] :is(.m3-item-cd,.seq-active,.m3-item-tag-post,.abc-pattern-num,.compteur,.idc-nav-btn.on,.mod-btn .num,.mod-btn .titre,.mod-btn .desc,.mod-btn.m2,.mod-btn.m2 .num,.mod-btn.m2 .temps,.po-sauge .po-titre,.po-sauge .po-etat,.m3-item-cat-badge,.score-btn.on,.score-btn.s1,.score-btn.s2,.score-btn.s3){color:#141A22 !important;}
   html[data-theme="sombre"] :is(.btn-primary,.bt.plein,.po-ardoise,.po-ardoise .po-titre,.po-ardoise .po-etat){color:#141A22 !important;}
   html[data-theme="sombre"] .po-coche{background:var(--sheet);color:var(--sauge-deep) !important;}
+  /* Passe 252 : ces fonds-là étaient clairs en mode sombre, sous un texte clair. */
+  html[data-theme="sombre"] .barre-sombre{background:#0B0F15;box-shadow:inset 0 0 0 1px #3A4557,var(--ombre-flottante);}
+  html[data-theme="sombre"] .po-sauge .po-suite{background:#0B0F15;}
+  html[data-theme="sombre"] :is(.cmp-tag-cd,.cmp-filtre.on,body.tool-baf .cmp-filtre.on){color:#141A22 !important;}
   html[data-theme="sombre"] .synth-chaleur td{color:var(--ink);}
   html[data-theme="sombre"] .ih-sc{color:var(--ink) !important;}
   html[data-theme="sombre"] .po-suite{background:var(--sheet);color:var(--ink);}
@@ -692,6 +696,7 @@ details.repli > .repli-corps{margin-top:10px;}
 .dc-texte b{color:var(--ink);}
 .dc-actions{display:flex;gap:8px;flex-wrap:wrap;}
 .m3-dc-place{margin-left:auto;}
+.dc-bouton.en-cours{background:var(--sauge-pale);border-color:var(--sauge-deep);font-weight:700;}
 .dc-bouton{
   font:inherit;font-size:12px;font-weight:700;color:var(--slate);white-space:nowrap;
   background:var(--paper);border:1.5px solid var(--line);border-radius:999px;padding:4px 11px;cursor:pointer;
@@ -760,7 +765,7 @@ section .cmp-petit-ecran{display:none;}
 }
 .cmp-prendre:hover{border-color:var(--slate);}
 .cmp-choix{font:inherit;font-size:11.5px;color:var(--ink-soft);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 4px;max-width:100%;}
-@media (max-width:720px){
+@media (max-width:540px){
   section .cmp-ordi{display:none;}
   section .cmp-petit-ecran{display:block;}
 }
@@ -3973,6 +3978,11 @@ body.seq-selection .seq-case .seq-vide{display:none;}
 .tc-vide{padding:18px 22px;}
 .tc-partie{margin:18px 0 26px;}
 .tc-typos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr);gap:12px;align-items:start;}
+/* Fenêtre réduite (passe 252) : les typologies l'une sous l'autre, le tableau défile de côté, les onglets passent à la ligne. */
+.cmp-onglets{flex-wrap:wrap;}
+@media screen and (max-width:960px){ .tc-typos{grid-template-columns:minmax(0,1fr);} .tc-col-c{order:-1;} .cmp-table{min-width:820px;} }
+@media screen and (max-width:640px){ .tc-copies{grid-template-columns:minmax(0,1fr);} }
+@media screen and (max-height:720px){ .cmp-wrap{max-height:none;} }
 .tc-col{padding:12px 14px;border-radius:var(--rayon-feuille);background:var(--sheet);box-shadow:var(--ombre-feuille);}
 .tc-col-c{background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--slate-pale),var(--ombre-feuille);}
 .tc-col-tete{display:flex;align-items:center;gap:8px;margin:0 0 10px;font:700 14px var(--police-interface);color:var(--ink);}
@@ -6603,7 +6613,13 @@ function champsBrut(evt) {
   champsContexte(evt).forEach(c => ajoute(c.champ, c.titre, c.texte));
   vase('vase.contexte', 'Le vase au moment du contexte', mesureTension(evt, 'contexte'));
   // Juste avant
-  (evt.antecedents || []).forEach((a, i) => deCit('antecedents.' + cleObjDecoupe(a, i) + '.texte', a && a.declencheurPresume ? 'Juste avant (déclencheur présumé)' : null));
+  const repetes = antecedentsRepetes(evt);
+  const originaux = new Set(Object.values(repetes).filter(x => x.presume).map(x => x.champ));
+  (evt.antecedents || []).forEach((a, i) => {
+    const champ = 'antecedents.' + cleObjDecoupe(a, i) + '.texte';
+    if (repetes[champ]) { pris.add(champ); return; }
+    deCit(champ, (a && a.declencheurPresume) || originaux.has(champ) ? 'Juste avant (déclencheur présumé)' : null);
+  });
   deCit('etatAvant');
   deCit('resumes.antecedent');
   vase('vase.antecedent', 'Le vase juste avant le comportement', mesureTension(evt, 'antecedent'));
@@ -6652,7 +6668,8 @@ function propositionSequence(evt) {
   ['lieu', 'presences'].forEach(c => ajoute(seq.contexte, c));
   champsContexte(evt).forEach(c => ajoute(seq.contexte, c.champ));
   let p = seq.phases[0];
-  (evt.antecedents || []).forEach((a, i) => ajoute(p.antecedents, 'antecedents.' + cleObjDecoupe(a, i) + '.texte'));
+  const repetes = antecedentsRepetes(evt);
+  (evt.antecedents || []).forEach((a, i) => { const champ = 'antecedents.' + cleObjDecoupe(a, i) + '.texte'; if (!repetes[champ]) ajoute(p.antecedents, champ); });
   ajoute(p.antecedents, 'etatAvant');
   if (!etapeDetailRemplie(evt, 'antecedent')) ajoute(p.antecedents, 'resumes.antecedent');
   if (evt.comportement && evt.comportement.trim()) ajoute(p.cds, 'comportement'); else ajoute(p.cds, 'resumes.comportement');
@@ -16555,6 +16572,24 @@ const _CONTROLES = [
       (document.body.classList.contains('mode-codage') ? '(mode codage)' : txt) + ' | ' + marquesRestees);
   }},
 
+  {nom:'Passe 252 : un antécédent écrit deux fois ne se classe qu\'une fois, même découpé ; « Reprendre le double codage » quand la mise en commun est commencée', test: () => {
+    const sauve = {comp: state.comparaison, codage: state.codage};
+    const evt = {id: 'e_banc252', antecedents: [{id: 'a', texte: 'On lui demande', declencheurPresume: false}, {id: 'b', texte: 'on lui  demande', declencheurPresume: true}]};
+    const els = [{id: 'x1', tag: 'decoupe-volet', champ: 'antecedents.a.texte', texte: 'On lui demande'}, {id: 'x2', tag: 'decoupe-volet', champ: 'antecedents.b.texte', texte: 'on lui demande', presume: true},
+                 {id: 'x3', tag: 'decoupe-volet', champ: 'interventions.i.texte', texte: 'On lui demande'}];
+    marquerJumeaux(els);
+    const memeCase = marquerJumeaux([{id: 'y1', tag: 'decoupe-volet', champ: 'antecedents.a.texte', texte: 'bruit'}, {id: 'y2', tag: 'decoupe-volet', champ: 'antecedents.a.texte', texte: 'bruit'}]);
+    const montres = champsBrut(evt).filter(c => /^antecedents\./.test(c.champ));
+    let dc;
+    try {
+      state.codage = null; state.comparaison = {A: {nom: 'Alix'}};
+      renderDoubleCodage();
+      dc = document.getElementById('dc-corps').textContent.includes('Reprendre le double codage') && !document.getElementById('dc-corps').textContent.includes('Exporter un codage vierge');
+    } finally { state.comparaison = sauve.comp; state.codage = sauve.codage; if (!state.comparaison) delete state.comparaison; renderDoubleCodage(); }
+    return _bancEgal('jumeau | présumé repris | intervention à part | même case : deux passages | une seule ligne, dite déclencheur | reprendre',
+      'x1 | true | false | false | 1,Juste avant (déclencheur présumé) | true',
+      [els[1].jumeau, !!els[0].presume, !!els[2].jumeau, !!memeCase[1].jumeau, [montres.length, montres[0] && montres[0].titre].join(','), dc].join(' | '));
+  }},
   {nom:'Export pour le bilan (passe 250) : un vrai .docx, le déclaratif en entier, les graphiques en images, un XML que Word sur téléphone accepte', test: () => {
     const evts = state.m2.evenements, sauve = evts.slice();
     const long = 'Début. ' + 'Une phrase du déclarant qui ne doit pas être coupée. '.repeat(6) + 'FIN.';
@@ -17436,18 +17471,44 @@ function elementsPlusTot(evt) {
    garde le « présumé déclencheur » si l'une des deux copies l'avait ; l'autre, son jumeau, est grisé et ne compte nulle
    part. Rien n'est effacé du déclaratif (Arthur, 08/10/2026). */
 function marquerJumeaux(els) {
-  const vus = {};
+  // Les passages découpés comptent aussi quand ils citent les cases « juste avant » elles-mêmes (passe 252) : la même
+  // phrase écrite deux fois donnait deux passages, et le double codage demandait de la classer deux fois.
+  const comparable = el => el.tag === '' || el.tag === 'presume-declencheur' || (el.tag === 'decoupe-volet' && /^antecedents\./.test(el.champ || ''));
+  const groupes = {};
   els.forEach(el => {
-    if (el.tag !== '' && el.tag !== 'presume-declencheur') return;
+    if (!comparable(el)) return;
     const cle = String(el.texte || '').toLowerCase().replace(/\s+/g, ' ').trim();
-    if (!cle) return;
-    const premier = vus[cle];
-    if (!premier) { vus[cle] = el; return; }
-    if (el.tag === 'presume-declencheur') premier.tag = 'presume-declencheur';
-    el.jumeau = premier.id;
-    el.vide = true;
+    if (cle) (groupes[cle] || (groupes[cle] = [])).push(el);
+  });
+  Object.values(groupes).forEach(g => {
+    // Deux passages tirés de la même case ne sont pas un doublon du déclaratif : c'est un choix de l'analyste.
+    if (g.length < 2 || (g[0].tag === 'decoupe-volet' && g.every(el => el.champ === g[0].champ))) return;
+    // Celui qui reste à classer est celui qu'on a déjà classé, s'il y en a un.
+    const premier = g.find(el => el.id && catDunItem('antecedents', el.id).length) || g[0];
+    g.forEach(el => {
+      if (el === premier) return;
+      if (el.tag === 'presume-declencheur') premier.tag = 'presume-declencheur';
+      if (el.presume) premier.presume = true;
+      el.jumeau = premier.id;
+      el.vide = true;
+    });
   });
   return els;
+}
+// Les cases « juste avant » qui répètent mot pour mot une précédente (clé du champ → vrai), pour ne les montrer qu'une fois.
+function antecedentsRepetes(evt) {
+  const vus = new Map(), repetes = {};
+  const seq = evt && evt.id ? sequenceEnregistree(evt.id) : null;
+  const cites = new Set(seq ? [].concat.apply([], (seq.phases || []).map(p => (p.antecedents || []).map(c => c.champ))) : []);
+  (evt.antecedents || []).forEach((a, i) => {
+    const cle = String((a && a.texte) || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    if (!cle) return;
+    const champ = 'antecedents.' + cleObjDecoupe(a, i) + '.texte';
+    if (!vus.has(cle)) { vus.set(cle, {champ, presume: !!a.declencheurPresume}); return; }
+    if (a.declencheurPresume) vus.get(cle).presume = true;
+    if (!cites.has(champ)) repetes[champ] = vus.get(cle);   // un passage déjà rangé reste visible
+  });
+  return repetes;
 }
 // Le contexte d'un épisode : ce qu'on y a repéré, plus ce que la BAF propose.
 function elementsEvt(sousId, evt) {
@@ -23452,6 +23513,8 @@ function demanderNomCodeur(slot, proposition) {
   const r = prompt('Qui a fait ce codage ' + slot + ' ? (pour lire les colonnes : « Arthur », « Émilie »…)', proposition || '');
   if (r && r.trim()) renommerCopieCodage(slot, r);
 }
+function doubleCodageEnCours() { return !!(state.comparaison && (state.comparaison.A || state.comparaison.B)) && !(state.codage && state.codage.actif); }
+function reprendreDoubleCodage() { fermerFenetre('dc-overlay'); route('comparer'); }
 function renderDoubleCodage() {
   const place = document.getElementById('m3-double-codage');
   const corps = document.getElementById('dc-corps');
@@ -23460,7 +23523,9 @@ function renderDoubleCodage() {
   if (place) {
     place.innerHTML = enCodage
       ? '<button type="button" class="dc-bouton copie" onclick="ouvrirFenetre(\'dc-overlay\')" title="Ce qu\'est ce primo codage">✏️ Primo codage</button>'
-      : '<button type="button" class="dc-bouton" onclick="ouvrirFenetre(\'dc-overlay\')">👥 Double codage</button>';
+      : doubleCodageEnCours()
+        ? '<button type="button" class="dc-bouton en-cours" onclick="reprendreDoubleCodage()" title="La mise en commun est commencée : vous la retrouvez telle que vous l\'avez laissée.">⇄ Reprendre le double codage</button>'
+        : '<button type="button" class="dc-bouton" onclick="ouvrirFenetre(\'dc-overlay\')">👥 Double codage</button>';
   }
   if (!corps) return;
   const titre = document.getElementById('dc-titre');
@@ -23472,6 +23537,11 @@ function renderDoubleCodage() {
       '<p class="dc-texte">Ce primo codage ne remplace pas le fichier socle. Sauvegardez-le avec « 💾 Exporter » et apportez-le à la ' +
       'réunion de synthèse. <b>Interpréter se fera ensemble</b>, dans le fichier socle.</p>' +
       '<div class="dc-actions">' + effacer + '</div>';
+  } else if (doubleCodageEnCours()) {
+    const c = state.comparaison;
+    html += '<p class="dc-texte"><b>Une mise en commun est en cours</b> dans ce fichier : ' + ['A', 'B'].map(k => c[k] ? esc(c[k].nom) + ' (' + k + ')' : 'codage ' + k + ' pas encore importé').join(' et ') + '. ' +
+        'Rien n\'est perdu : la typologie commune et ce qui y est rangé vous attendent.</p>' +
+      '<div class="dc-actions"><button class="btn btn-primary btn-sm" onclick="reprendreDoubleCodage()">⇄ Reprendre le double codage</button></div>';
   } else {
     html += '<p class="dc-texte">La catégorisation est un acte de mesure : c\'est elle qui transforme un texte en une donnée ' +
       'qui sera comptée. Elle se fait donc à deux.</p>' +
@@ -23757,6 +23827,7 @@ function cmpVersC(slot, sousId, idCopie, champ) {
   const v = champ ? champ.value : '__nouvelle';
   if (champ) champ.value = '';
   if (!v) return;
+  if (v === '__aucune') { versC(sousId, slot, idCopie).forEach(catId => cmpDelierSource(sousId, catId, slot, idCopie)); return; }
   if (versCategorieC(slot, sousId, idCopie, v)) { persist(); renderComparateur(); }
 }
 function cmpDelierSource(sousId, catId, slot, idCopie) {
@@ -23819,6 +23890,7 @@ function cmpAjouter(sousId, itemId, champ) {
   const valeur = champ.value;
   champ.value = '';
   if (!valeur) return;
+  if (valeur === '__aucune') { catsDeItemDans((state.m3.categories || {})[sousId] || {}, itemId).forEach(id => cmpRetirer(sousId, itemId, id)); return; }
   ensureM3();
   if (!state.m3.categories[sousId]) state.m3.categories[sousId] = {};
   let catId = valeur;
@@ -23867,9 +23939,9 @@ function terminerSynthese(sansDemande) {
   const comp = state.comparaison || {};
   if (!comp.A && !comp.B) return false;
   if (!sansDemande) {
-    const restants = M3_SOUS.reduce((n, s) => n + lignesComparateur(s.id).filter(x => ligneAArbitrer(x.l)).length, 0);
+    const restants = M3_SOUS.reduce((n, s) => n + lignesComparateur(s.id).filter(x => !x.l.s.length).length, 0);
     const nConf = M3_SOUS.reduce((n, s) => n + Object.keys(marquesC(s.id, false)).length, 0);
-    const alerte = (restants ? 'Attention : ' + restants + ' élément' + (restants > 1 ? 's' : '') + ' que A ou B avaient rangé' + (restants > 1 ? 's' : '') +
+    const alerte = (restants ? 'Attention : ' + restants + ' élément' + (restants > 1 ? 's' : '') +
         ' n\'' + (restants > 1 ? 'ont' : 'a') + ' encore aucune catégorie dans la typologie commune.\n\n' : '') +
       (nConf ? nConf + ' élément' + (nConf > 1 ? 's' : '') + ' pré-rangé' + (nConf > 1 ? 's' : '') + ' n\'' + (nConf > 1 ? 'ont' : 'a') +
         ' pas été confirmé' + (nConf > 1 ? 's' : '') + ' : ' + (nConf > 1 ? 'ils restent rangés' : 'il reste rangé') + ' tel' + (nConf > 1 ? 's' : '') + ' quel' + (nConf > 1 ? 's' : '') + '.\n\n' : '');
@@ -23903,7 +23975,8 @@ function renderComparateur() {
   const deux = !!(comp.A && comp.B);
   const evts = state.m2.evenements || [];
   const catsS = state.m3.categories[sousId] || {};
-  const aRanger = x => ligneAArbitrer(x.l);
+  // Tout ce qui n'a pas encore de catégorie commune, y compris un passage redécoupé que ni A ni B n'ont vu (passe 252).
+  const aRanger = x => !x.l.s.length;
 
   // Les deux codeurs
   const carteCopie = slot => {
@@ -23958,6 +24031,7 @@ function renderComparateur() {
         '<span class="tc-nom">' + esc(cat.nom) + '</span><span class="tc-n" title="éléments rangés par ' + esc(c.nom) + '">' + (n[id] || 0) + '</span>' +
         '<select class="tc-vers" aria-label="Reprendre « ' + esc(cat.nom) + ' » dans la typologie commune" onchange="cmpVersC(' + jsArg(slot) + ',' + jsArg(sousId) + ',' + jsArg(id) + ',this)">' +
           '<option value="">' + (cible ? '→ ' + esc(cible.nom) : '→ C') + '</option>' +
+          (cible ? '<option value="__aucune">— Ne plus relier (aucune catégorie) —</option>' : '') +
           '<option value="__nouvelle">Nouvelle catégorie « ' + esc(cat.nom) + ' »</option>' +
           optionsC().map(o => '<option value="' + esc(o.id) + '">Dans « ' + esc(o.chemin) + ' »</option>').join('') +
         '</select></div>' +
@@ -24075,7 +24149,7 @@ function renderComparateur() {
       '<button type="button" class="cmp-prendre" onclick="cmpRanger(' + jsArg(sousId) + ',' + jsArg(item.id) + ',' + jsArg(id) + ')" title="A et B ont rangé cet élément dans des catégories reprises dans celle-ci">→ ' +
         esc(cheminCatDans(catsS, id)) + ' <span class="tc-ab">A et B</span></button>').join('');
     const choix = '<select class="cmp-choix" aria-label="Ranger dans la typologie commune" onchange="cmpAjouter(' + jsArg(sousId) + ',' + jsArg(item.id) + ',this)">' +
-      '<option value="">+ Ranger dans…</option>' + optionsC(l.s).map(o => '<option value="' + esc(o.id) + '">' + esc(o.chemin) + '</option>').join('') +
+      '<option value="">+ Ranger dans…</option>' + (l.s.length ? '<option value="__aucune">— Aucune catégorie (retirer) —</option>' : '') + optionsC(l.s).map(o => '<option value="' + esc(o.id) + '">' + esc(o.chemin) + '</option>').join('') +
       '<option value="__nouvelle">Nouvelle catégorie…</option></select>';
     return '<td class="cmp-cell cmp-synth">' + (puces || '<span class="cmp-rien">Pas encore rangé</span>') +
       (conf ? '<button type="button" class="cmp-prendre tc-confirmer" onclick="cmpConfirmer(' + jsArg(sousId) + ',' + jsArg(item.id) + ')">✓ Confirmer</button>' : '') +
@@ -24601,6 +24675,16 @@ function svgActiviteCode() {
 }
 
 const NOTES_VERSION = [
+  {
+    date: '2026-12-10',
+    version: 'v2026.12.10-2',
+    titre: "Double codage : les premiers bugs trouvés en codant pour de vrai",
+    corps: `
+<p><b>Un antécédent écrit deux fois ne se classe plus deux fois</b> (Arthur et Émilie), y compris quand il est découpé. D'anciens formulaires avaient deux cases, « ce qu'on lui demandait » et « le déclencheur » : la même phrase s'y retrouvait deux fois. Elle ne s'affiche plus qu'une fois, avec la mention « déclencheur présumé ». Rien n'est effacé du fichier.</p>
+<p><b>« Reprendre le double codage »</b> remplace le bouton « Double codage » dès qu'une mise en commun est commencée. <b>« À ranger »</b> montre maintenant tout ce qui n'a pas de catégorie commune, y compris un passage que vous avez redécoupé entre-temps. <b>On peut décatégoriser</b> : « Aucune catégorie (retirer) » et « Ne plus relier » sont dans les menus.</p>
+<p><b>Mode sombre :</b> le bandeau qui range un passage dans Découper était illisible, ainsi que quelques étiquettes de la mise en commun. <b>Fenêtre réduite :</b> la mise en commun se replie et défile au lieu de disparaître.</p>
+`
+  },
   {
     date: '2026-12-10',
     version: 'v2026.12.10-1',
