@@ -719,7 +719,6 @@ section .cmp-petit-ecran{display:none;}
 .cmp-legende{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--ink-soft);margin:0 0 10px;}
 .cmp-legende i{display:inline-block;width:12px;height:12px;border-radius:3px;}
 .cmp-legende .cmp-sep{margin:0 4px;}
-.cmp-i-identique{background:var(--sauge-pale);border:1px solid var(--sauge);}
 
 .cmp-wrap{max-height:72vh;overflow:auto;border:1.5px solid var(--line);border-radius:var(--radius-sm);background:var(--card);}
 .cmp-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:13px;}
@@ -3973,6 +3972,10 @@ body.seq-selection .seq-case .seq-vide{display:none;}
 /* ── Le texte qu'on lit est justifié (passe 197, Arthur) : ce qui est apparu avec la charte aussi. ── */
 .lecture,.help,#view-notes .nv-corps p,#view-notes .nv-corps li,.parcours-ligne,.res-doc-desc{text-align:justify;text-justify:inter-word;}
 /* ── La mise en commun : la typologie commune (passe 191) ── */
+.cmp-el-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:3px;}
+.retour-cmp{position:fixed;right:16px;bottom:52px;z-index:120;box-shadow:var(--ombre-flottante);}
+.cmp-fin{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:12px;margin:0 0 14px;}
+.cmp-terminer.grise{opacity:.5;cursor:not-allowed;}
 .tc-copies{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 14px;}
 .tc-copie{padding:12px 14px;border-radius:var(--rayon-feuille);background:var(--sheet);box-shadow:var(--ombre-legere);}
 .tc-vide{padding:18px 22px;}
@@ -3993,7 +3996,10 @@ body.seq-selection .seq-case .seq-vide{display:none;}
 .tc-cat.reprise .tc-vers{color:var(--sauge-deep);border-color:var(--sauge);}
 .tc-pastille{display:inline-block;flex:none;width:10px;height:10px;border-radius:50%;}
 .tc-n{min-width:22px;padding:0 6px;border-radius:999px;background:var(--paper-deep);font-size:11.5px;font-weight:700;text-align:center;color:var(--ink-soft);}
-.tc-vers{max-width:100%;padding:1px 4px;border:1px solid var(--line);border-radius:8px;background:transparent;font:inherit;font-size:11.5px;color:var(--slate);}
+.menu-cmp{position:fixed;z-index:200;max-height:min(360px,70vh);max-width:min(360px,92vw);overflow-y:auto;}
+.menu-cmp button i{flex:none;width:11px;height:11px;}
+.menu-cmp button i.creux{background:transparent;box-shadow:inset 0 0 0 1px var(--line);}
+.tc-vers{display:inline-flex;align-items:center;gap:5px;cursor:pointer;max-width:100%;padding:1px 4px;border:1px solid var(--line);border-radius:8px;background:transparent;font:inherit;font-size:11.5px;color:var(--slate);}
 .tc-catc{margin:0 0 8px;padding:8px 10px;border-radius:12px;background:var(--sheet);box-shadow:var(--ombre-legere);}
 .tc-catc.sous{margin-left:18px;}
 .tc-catc-tete{display:flex;align-items:center;gap:6px;}
@@ -4019,7 +4025,6 @@ body.seq-selection .seq-case .seq-vide{display:none;}
 .tc-legende-chip{margin:0 4px;background:var(--slate);color:#fff;}
 .tc-confirmer{margin:0 0 4px;}
 .tc-ab{font-size:10px;font-weight:600;color:var(--ink-faint);}
-.tc-accord .cmp-copie{background:var(--sauge-pale);}
 @media(max-width:1100px){.tc-typos{grid-template-columns:minmax(0,1fr);}}
 /* ── Couleurs et accueils (passe 198, Arthur et Émilie) : la palette partout, le bleu réservé aux actions. ── */
 /* Dans le recueil, ce qui est choisi ou relevé est sauge. */
@@ -6755,7 +6760,10 @@ function projeterSequence(evt, seq) {
   const tous = k => [].concat.apply([], (seq ? seq.phases : []).map(p => p[k]));
   const volet = (nom, liste) => {
     const reg = state.m3.decoupagesVolets[nom] || (state.m3.decoupagesVolets[nom] = {});
-    if (liste.length) reg[id] = {unites: unites(liste)}; else delete reg[id];
+    // Tout a été retiré depuis la mise en commun (passe 253) : le volet reste vide, la réponse du formulaire ne revient pas.
+    if (liste.length) reg[id] = {unites: unites(liste)};
+    else if (seq && (seq.ecarte || []).some(c => c.volet === nom)) reg[id] = {unites: [], retire: true};
+    else delete reg[id];
   };
   volet('contexte', seq ? seq.contexte : []);
   volet('antecedents', tous('antecedents'));
@@ -7444,7 +7452,9 @@ function route(name, fromHistory){
   if(name === 'banc') renderBanc();
   if(name === 'declarant') renderDeclarant();
   if(name === 'parcours') renderParcours();
+  if(name !== 'analyser' && name !== 'comparer' && retourCmp) { retourCmp = null; const rc = document.getElementById('retour-cmp'); if (rc) rc.remove(); }
   if(name === 'comparer') {
+    finRetourCmp();
     renderComparateur();
     // Pas de bouton à elle dans le menu : la page appartient à Analyser.
     const btnAnalyser = document.querySelector('.nav-btn[data-go="analyser"]');
@@ -12262,10 +12272,16 @@ function decoupageSocle(evtId) { return ((state.m3 && state.m3.decoupages) || {}
 
 /* L'identifiant, dans une copie, de l'élément de la synthèse ; null si la copie
    a découpé l'épisode autrement. */
+// Dans le découpage de la copie, le passage qui cite la même case avec les mêmes mots ; null s'il n'y est pas.
+function passageCorrespondant(dS, dC, itemId, pre) {
+  const u = dS && (dS.unites || []).find(x => itemId === pre + x.id);
+  const v = u && dC && (dC.unites || []).find(x => x.champ === u.champ && nmTexte(x.texte) === nmTexte(u.texte));
+  return v ? pre + v.id : null;
+}
 function idDansCopie(copie, evt, itemId, dependant) {
   if (!dependant || !evt) return itemId;
   const dS = decoupageSocle(evt.id), dC = decoupageDeCopie(copie, evt.id);
-  if (sigDecoupage(dS) !== sigDecoupage(dC)) return null;
+  if (sigDecoupage(dS) !== sigDecoupage(dC)) return passageCorrespondant(dS, dC, itemId, 'e' + evt.id + '_u');
   if (!dS) return itemId;
   const pre = 'e' + evt.id + '_';
   for (let k = 0; k < dS.unites.length; k++) {
@@ -13654,7 +13670,7 @@ const _CONTROLES = [
     } finally { persist = vraiPersist; state.m3.categories = avantCats; if (avantComp === undefined) delete state.comparaison; else state.comparaison = avantComp; }
   }},
 
-  {nom:'Mise en commun : trois colonnes (A, la typologie commune, B), la grille de recouvrement, le tableau des éléments', test: () => {
+  {nom:'Mise en commun : trois colonnes (A, la typologie commune, B), le tableau des éléments, « Terminer » en haut', test: () => {
     ensureM3();
     const avantComp = state.comparaison, avantCats = JSON.parse(JSON.stringify(state.m3.categories)), sauveSous = cmpSous, sauveFiltre = cmpFiltre;
     try {
@@ -13667,12 +13683,13 @@ const _CONTROLES = [
       renderComparateur();
       const z = document.getElementById('cmp-zone');
       const cols = z.querySelectorAll('.tc-typos > .tc-col').length;
-      const grille = z.querySelectorAll('.tc-grille tbody td').length;
-      const forte = [...z.querySelectorAll('.tc-grille tbody td')].map(td => td.textContent).join(',');
+      const grille = z.querySelectorAll('.tc-grille, .cmp-i-identique').length;
+      const grise = !!z.querySelector('.cmp-terminer.grise');
+      const tous = z.querySelector('.cmp-filtre b').textContent === String(lignesComparateur('cp').length);
       const lignes = z.querySelectorAll('.cmp-table tbody tr.cmp-ligne').length >= 2;
       const vers = z.querySelectorAll('.tc-vers').length;
-      return _bancEgal('colonnes | cases de la grille | valeurs | lignes d\'éléments | « → C » par catégorie de A et B', '3 | 2 | 1,1 | true | 3',
-        [cols, grille, forte, lignes, vers].join(' | '));
+      return _bancEgal('colonnes | tableau croisé et carré retirés | « Terminer » grisé | nombre à « Tous » | lignes d\'éléments | « → C » par catégorie de A et B', '3 | 0 | true | true | true | 3',
+        [cols, grille, grise, tous, lignes, vers].join(' | '));
     } finally {
       state.m3.categories = avantCats; if (avantComp === undefined) delete state.comparaison; else state.comparaison = avantComp;
       cmpSous = sauveSous; cmpFiltre = sauveFiltre;
@@ -16590,6 +16607,30 @@ const _CONTROLES = [
       'x1 | true | false | false | 1,Juste avant (déclencheur présumé) | true',
       [els[1].jumeau, !!els[0].presume, !!els[2].jumeau, !!memeCase[1].jumeau, [montres.length, montres[0] && montres[0].titre].join(','), dc].join(' | '));
   }},
+  {nom:'Passe 253 : un passage se retire depuis la mise en commun (il passe en « Non retenu » et quitte sa catégorie) ; « Terminer » refuse tant qu\'il reste des éléments', test: () => {
+    ensureM3();
+    const evts = state.m2.evenements, sauveEvts = evts.slice();
+    const sauve = JSON.stringify(state.m3), avantComp = state.comparaison, garde = window.alert;
+    try {
+      evts.splice(0, evts.length, {id: 'e_banc253', date: '2026-03-02', comportement: 'Crie', antecedents: [{id: 'a1', texte: 'On lui demande de ranger'}], interventions: []});
+      state.m3 = JSON.parse(JSON.stringify(state.m3));
+      state.m3.categories = {cp: {}, contexte: {}, antecedents: {c1: {nom: 'Demande', items: []}}, consequences: {}, interventions: {}};
+      state.m3.sequences = {}; state.m3.decoupages = {}; state.m3.decoupagesVolets = {};
+      const avant = extraireItems('antecedents').filter(x => !x.vide)[0];
+      state.m3.categories.antecedents.c1.items = [avant.id];
+      state.comparaison = {A: {nom: 'A', categories: {}, decoupages: {}, decoupagesVolets: {}}};
+      let dit = ''; window.alert = t => { dit = t; };
+      const refuse = demanderFinMiseEnCommun() === false && /sans catégorie commune/.test(dit) && !!state.comparaison;
+      const ok = ecarterElement('antecedents', avant.id, true);
+      const seq = state.m3.sequences.e_banc253;
+      return _bancEgal('refus | retiré | en non retenu | plus dans les antécédents | plus dans la catégorie', 'true | true | On lui demande de ranger | 0 | 0',
+        [refuse, ok, (seq.ecarte[0] || {}).texte, extraireItems('antecedents').filter(x => !x.vide).length, state.m3.categories.antecedents.c1.items.length].join(' | '));
+    } finally {
+      window.alert = garde; evts.splice(0, evts.length, ...sauveEvts); state.m3 = JSON.parse(sauve);
+      if (avantComp === undefined) delete state.comparaison; else state.comparaison = avantComp;
+      persist();
+    }
+  }},
   {nom:'Export pour le bilan (passe 250) : un vrai .docx, le déclaratif en entier, les graphiques en images, un XML que Word sur téléphone accepte', test: () => {
     const evts = state.m2.evenements, sauve = evts.slice();
     const long = 'Début. ' + 'Une phrase du déclarant qui ne doit pas être coupée. '.repeat(6) + 'FIN.';
@@ -17393,7 +17434,7 @@ function elementsEvtBase(sousId, evt) {
   const sous = M3_SOUS.find(s => s.id === sousId);
   if (!sous || !evt) return [];
   const dvCoupe = estVoletDecoupable(sousId) ? decoupageVolet(sousId, evt.id) : null;
-  const unitesCoupees = dvCoupe && (dvCoupe.unites || []).length ? unitesVoletEnElements(sousId, evt, dvCoupe) : null;
+  const unitesCoupees = dvCoupe && ((dvCoupe.unites || []).length || dvCoupe.retire) ? unitesVoletEnElements(sousId, evt, dvCoupe) : null;
   const st = structureCD(evt);
   const TAGS = {'§POST§': 'post-intervention', '§DECL§': 'presume-declencheur', '§RESU§': 'resume'};
   const base = unitesCoupees ? unitesCoupees : (sousId === 'cp' && st.decoupe) ? [] : sous.extract(evt).map((texte, i) => {
@@ -18032,7 +18073,8 @@ function sigDecoupageVolet(D) {
 function idDansCopieVolet(copie, sousId, evt, itemId) {
   if (!evt) return itemId;
   const dS = decoupageVolet(sousId, evt.id), dC = decoupageVoletDeCopie(copie, sousId, evt.id);
-  if (sigDecoupageVolet(dS) !== sigDecoupageVolet(dC)) return null;
+  // Un épisode redécoupé depuis ce primo codage : chaque passage resté le même garde ses catégories de A et de B (passe 253).
+  if (sigDecoupageVolet(dS) !== sigDecoupageVolet(dC)) return passageCorrespondant(dS, dC, itemId, 'e' + evt.id + '_x');
   if (!dS) return itemId;
   const pre = 'e' + evt.id + '_x';
   for (let k = 0; k < dS.unites.length; k++) {
@@ -23750,7 +23792,6 @@ function puceCatCmp(cats, catId) {
    sous-catégories si besoin — puis rangent chaque élément dedans. C'est la catégorisation définitive ; elle s'écrit dans
    Catégoriser (state.m3.categories). Ce qui aide, sans rien décider :
    · une catégorie de A ou de B peut être reprise dans C (« → C ») : la catégorie de C garde la trace de ses sources ;
-   · la grille de recouvrement dit combien d'éléments chaque catégorie de A a en commun avec chaque catégorie de B ;
    · un élément que A et B ont rangé dans des catégories reprises dans une même catégorie de C est un accord :
      « Pré-ranger les accords » l'y range, marqué « à confirmer » (choix d'Arthur et Émilie).
    « Terminer la mise en commun » efface A, B et ces traces : il ne reste que C (A et B ne sont pas gardés). */
@@ -23822,6 +23863,47 @@ function versCategorieC(slot, sousId, idCopie, cible) {
   });
   cats[catId].sources = sourcesCat(cats[catId]).concat([{slot, id: idCopie}]);
   return catId;
+}
+/* Un menu avec la pastille de couleur de chaque catégorie (une liste déroulante du navigateur ne sait pas en montrer). */
+function fermerMenuCmp() { const m = document.getElementById('menu-cmp'); if (m) m.remove(); }
+function ouvrirMenuCmp(bouton, entrees, choisir) {
+  fermerMenuCmp();
+  const m = document.createElement('div');
+  m.id = 'menu-cmp'; m.className = 'menu-flottant menu-cmp'; m.setAttribute('role', 'menu');
+  entrees.forEach(e => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.setAttribute('role', 'menuitem'); b.dataset.v = e.v;
+    b.innerHTML = (e.coul ? '<i style="background:' + esc(e.coul) + '"></i>' : '<i class="creux"></i>') + '<span>' + esc(e.texte) + '</span>';
+    b.onclick = ev => { ev.stopPropagation(); fermerMenuCmp(); choisir(e.v); };
+    m.appendChild(b);
+  });
+  document.body.appendChild(m);
+  const r = bouton.getBoundingClientRect(), h = m.offsetHeight, l = m.offsetWidth;
+  m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - l - 8)) + 'px';
+  m.style.top = Math.max(8, r.bottom + 4 + h > window.innerHeight - 8 ? Math.min(r.top - h - 4, window.innerHeight - h - 8) : r.bottom + 4) + 'px';
+  const premier = m.querySelector('button'); if (premier) premier.focus({preventScroll: true});
+}
+document.addEventListener('click', e => { if (!e.target.closest('#menu-cmp') && !e.target.closest('.tc-vers, .cmp-choix')) fermerMenuCmp(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') fermerMenuCmp(); });
+document.addEventListener('scroll', e => { if (!(e.target && e.target.id === 'menu-cmp')) fermerMenuCmp(); }, true);
+function entreesCategoriesC(sousId, exclus) {
+  const cats = (state.m3.categories || {})[sousId] || {};
+  return Object.keys(cats).filter(id => !exclus || exclus.indexOf(id) === -1)
+    .map(id => ({v: id, texte: cheminCatDans(cats, id), coul: cats[id].color || '#3D4F6B'})).sort((x, y) => x.texte.localeCompare(y.texte, 'fr'));
+}
+function menuVersC(bouton, slot, sousId, idCopie) {
+  const source = catsCopie(slot, sousId)[idCopie];
+  if (!source) return;
+  const liee = versC(sousId, slot, idCopie).length;
+  ouvrirMenuCmp(bouton, (liee ? [{v: '__aucune', texte: 'Ne plus relier (aucune catégorie)'}] : [])
+    .concat([{v: '__nouvelle', texte: 'Nouvelle catégorie « ' + source.nom + ' »'}], entreesCategoriesC(sousId)),
+    v => cmpVersC(slot, sousId, idCopie, {value: v}));
+}
+function menuRanger(bouton, sousId, itemId) {
+  const portees = catsDeItemDans((state.m3.categories || {})[sousId] || {}, itemId);
+  ouvrirMenuCmp(bouton, (portees.length ? [{v: '__aucune', texte: 'Aucune catégorie (retirer)'}] : [])
+    .concat(entreesCategoriesC(sousId, portees), [{v: '__nouvelle', texte: 'Nouvelle catégorie…'}]),
+    v => cmpAjouter(sousId, itemId, {value: v}));
 }
 function cmpVersC(slot, sousId, idCopie, champ) {
   const v = champ ? champ.value : '__nouvelle';
@@ -23934,6 +24016,19 @@ function preRangerAccords(sousId, sansDemande) {
   return lignes.length;
 }
 
+// Par volet, les éléments qui n'ont pas encore de catégorie commune.
+function resteAMettreEnCommun() {
+  return M3_SOUS.map(s => ({label: s.label, n: lignesComparateur(s.id).filter(x => !x.l.s.length).length})).filter(x => x.n);
+}
+function demanderFinMiseEnCommun() {
+  const restes = resteAMettreEnCommun();
+  if (restes.length) {
+    alert('La mise en commun n\'est pas terminée : il reste des éléments sans catégorie commune.\n\n' +
+      restes.map(x => '· ' + x.label + ' : ' + x.n).join('\n') + '\n\nRangez-les (filtre « À ranger »), ou retirez ceux qui ne servent pas.');
+    return false;
+  }
+  return terminerSynthese();
+}
 /* Le bouton qu'Arthur voulait dès le départ : après la réunion, on ne garde que la typologie commune. */
 function terminerSynthese(sansDemande) {
   const comp = state.comparaison || {};
@@ -23960,6 +24055,63 @@ function terminerSynthese(sansDemande) {
   return true;
 }
 
+// Aller revoir le découpage d'un épisode, avec un retour au même endroit de la mise en commun.
+let retourCmp = null;
+function revoirDecoupage(evtIdx, itemId) {
+  retourCmp = itemId;
+  continuerDecoupage(evtIdx);
+  let b = document.getElementById('retour-cmp');
+  if (!b) {
+    b = document.createElement('button');
+    b.id = 'retour-cmp'; b.type = 'button'; b.className = 'bt plein retour-cmp no-print';
+    b.textContent = '← Revenir au double codage';
+    b.onclick = () => route('comparer');
+    document.body.appendChild(b);
+  }
+}
+function finRetourCmp() {
+  const b = document.getElementById('retour-cmp');
+  if (b) b.remove();
+  const id = retourCmp;
+  retourCmp = null;
+  if (!id) return;
+  setTimeout(() => {
+    const ligne = [...document.querySelectorAll('#cmp-zone tr.cmp-ligne')].find(t => t.dataset.itemId === id);
+    if (ligne) ligne.scrollIntoView({block: 'center'});
+  }, 60);
+}
+/* Retirer un passage depuis le tableau : il part en « Non retenu » du découpage (rien n'est effacé du déclaratif) et quitte
+   ses catégories. Rend false si on renonce, ou si le passage est introuvable dans le découpage. */
+function ecarterElement(sousId, itemId, sansDemande) {
+  const item = extraireItems(sousId).find(x => x.id === itemId);
+  const evt = item && state.m2.evenements[item.evtIdx];
+  if (!evt) return false;
+  if (!sansDemande && !confirm('Retirer ce passage de l\'analyse ?\n\n« ' + String(item.texte).slice(0, 140) + ' »\n\nIl passe en « Non retenu » dans Découper : il reste dans le déclaratif, et vous pourrez le ranger à nouveau.')) return false;
+  const seq = sequenceDeTravail(evt).seq;
+  const listes = sousId === 'contexte' ? [seq.contexte] : sousId === 'consequences' ? [seq.consequence]
+    : seq.phases.map(p => p[sousId === 'cp' ? 'cds' : sousId]).filter(Boolean);
+  const cle = nmElement(item.texte);
+  let cit = null;
+  listes.forEach(l => { cit = cit || l.find(c => itemId.endsWith('_x' + c.id) || itemId.endsWith('_' + c.id)); });
+  listes.forEach(l => { cit = cit || l.find(c => nmElement(c.texte) === cle); });
+  if (!cit) { showToast('Ce passage ne se retrouve pas dans le découpage : ouvrez « revoir le découpage ».'); return false; }
+  // Le passage, et son éventuel jumeau (la même phrase écrite deux fois par le déclarant).
+  const sortis = [];
+  listes.forEach(l => {
+    for (let k = l.length - 1; k >= 0; k--) {
+      const c = l[k];
+      if (c === cit || (sousId === 'antecedents' && nmElement(c.texte) === nmElement(cit.texte))) sortis.push(l.splice(k, 1)[0]);
+    }
+  });
+  sortis.forEach(c => { c.volet = sousId; });
+  seq.ecarte = (seq.ecarte || []).concat(sortis);
+  const cats = (state.m3.categories || {})[sousId] || {};
+  Object.values(cats).forEach(c => { c.items = (c.items || []).filter(i => i !== itemId); });
+  delete marquesC(sousId, false)[itemId];
+  if (!appliquerSequence(evt, seq, {sansDemande})) return false;
+  if (!sansDemande) { renderComparateur(); showToast('Passage retiré : il est en « Non retenu ».'); }
+  return true;
+}
 function renderComparateur() {
   const zone = document.getElementById('cmp-zone');
   if (!zone) return;
@@ -24029,12 +24181,8 @@ function renderComparateur() {
       return '<div class="tc-cat' + (sous ? ' sous' : '') + (cible ? ' reprise' : '') + '">' +
         '<span class="tc-pastille" style="background:' + esc(cat.color || '#3D4F6B') + '"></span>' +
         '<span class="tc-nom">' + esc(cat.nom) + '</span><span class="tc-n" title="éléments rangés par ' + esc(c.nom) + '">' + (n[id] || 0) + '</span>' +
-        '<select class="tc-vers" aria-label="Reprendre « ' + esc(cat.nom) + ' » dans la typologie commune" onchange="cmpVersC(' + jsArg(slot) + ',' + jsArg(sousId) + ',' + jsArg(id) + ',this)">' +
-          '<option value="">' + (cible ? '→ ' + esc(cible.nom) : '→ C') + '</option>' +
-          (cible ? '<option value="__aucune">— Ne plus relier (aucune catégorie) —</option>' : '') +
-          '<option value="__nouvelle">Nouvelle catégorie « ' + esc(cat.nom) + ' »</option>' +
-          optionsC().map(o => '<option value="' + esc(o.id) + '">Dans « ' + esc(o.chemin) + ' »</option>').join('') +
-        '</select></div>' +
+        '<button type="button" class="tc-vers" aria-haspopup="menu" aria-label="Reprendre « ' + esc(cat.nom) + ' » dans la typologie commune" onclick="menuVersC(this,' + jsArg(slot) + ',' + jsArg(sousId) + ',' + jsArg(id) + ')">' +
+          (cible ? '<span class="tc-pastille" style="background:' + esc(cible.color || '#3D4F6B') + '"></span>→ ' + esc(cible.nom) : '→ C') + ' ▾</button></div>' +
         ids.filter(k => cats[k].parent === id).map(k => ligne(k, true)).join('');
     };
     return '<div class="tc-col"><div class="tc-col-tete"><span class="cmp-slot-lettre">' + slot + '</span>' + esc(c.nom) + '</div>' +
@@ -24067,32 +24215,6 @@ function renderComparateur() {
         : '<p class="discret">Vide pour l\'instant. Reprenez une catégorie de A ou de B (« → C »), ou écrivez-en une.</p>') +
       '<button type="button" class="bt tc-ajout" onclick="cmpNouvelleCatC(' + jsArg(sousId) + ',null)">＋ Nouvelle catégorie</button></div>';
   };
-  const grille = () => {
-    if (!deux) return '';
-    const cA = catsCopie('A', sousId), cB = catsCopie('B', sousId);
-    const n = {};
-    let max = 0;
-    toutes.forEach(x => (x.l.a || []).forEach(a => (x.l.b || []).forEach(b => {
-      const k = a + '\u0001' + b;
-      n[k] = (n[k] || 0) + 1;
-      if (n[k] > max) max = n[k];
-    })));
-    const lignesA = Object.keys(cA).filter(id => cA[id] && cA[id].nom && toutes.some(x => (x.l.a || []).indexOf(id) !== -1));
-    const colsB = Object.keys(cB).filter(id => cB[id] && cB[id].nom && toutes.some(x => (x.l.b || []).indexOf(id) !== -1));
-    if (!lignesA.length || !colsB.length) return '';
-    const tete = '<tr><th class="tc-coin">A ↓ · B →</th>' + colsB.map(b => '<th title="' + esc(cheminCatDans(cB, b)) + '">' + esc(cheminCatDans(cB, b)) + '</th>').join('') + '</tr>';
-    const corps = lignesA.map(a => '<tr><th title="' + esc(cheminCatDans(cA, a)) + '">' + esc(cheminCatDans(cA, a)) + '</th>' + colsB.map(b => {
-      const v = n[a + '\u0001' + b] || 0;
-      const fort = max ? v / max : 0;
-      return '<td' + (v ? ' style="background:rgba(61,79,107,' + (0.1 + fort * 0.75).toFixed(2) + ');color:' + (fort > 0.5 ? '#fff' : 'var(--ink)') + '"' : '') +
-        ' title="' + v + ' élément' + (v > 1 ? 's' : '') + ' : ' + esc(cheminCatDans(cA, a)) + ' (A) et ' + esc(cheminCatDans(cB, b)) + ' (B)">' + (v || '') + '</td>';
-    }).join('') + '</tr>').join('');
-    return '<details class="repli tc-grille" open><summary>Où A et B se recouvrent</summary>' +
-      '<p class="discret">Chaque case : combien d\'éléments A a rangés dans la ligne et B dans la colonne. Une case foncée, seule sur sa ligne : ' +
-      'la même idée sous deux noms. Une ligne étalée sur plusieurs colonnes : ce que B distingue, A le regroupe.</p>' +
-      '<div class="tc-grille-defile"><table><thead>' + tete + '</thead><tbody>' + corps + '</tbody></table></div></details>';
-  };
-
   // 2. Ranger chaque élément dans la typologie commune
   const nAccords = toutes.filter(x => !x.l.s.length && accordC(sousId, x.l).length).length;
   const nARanger = toutes.filter(aRanger).length;
@@ -24105,12 +24227,11 @@ function renderComparateur() {
       'onclick="cmpChangerFiltre(\'' + cle + '\')">' + libelle + (n === null ? '' : ' <b>' + n + '</b>') + '</button>';
   const barre = '<div class="cmp-barre">' +
     '<div class="cmp-filtres" role="group" aria-label="Éléments affichés">' +
-      filtre('tous', 'Tous les éléments', null) + filtre('a-ranger', 'À ranger', nARanger) + filtre('a-confirmer', 'À confirmer', nAConfirmer) +
+      filtre('tous', 'Tous les éléments', toutes.length) + filtre('a-ranger', 'À ranger', nARanger) + filtre('a-confirmer', 'À confirmer', nAConfirmer) +
     '</div>' +
     '<div class="cmp-actions">' +
       (nAccords ? '<button type="button" class="btn btn-secondary btn-sm" onclick="preRangerAccords(\'' + sousId + '\')" title="Les éléments que A et B ont rangés dans des catégories reprises dans une même catégorie de la typologie commune">✓ Pré-ranger les ' + nAccords + ' accord' + (nAccords > 1 ? 's' : '') + '</button>' : '') +
       (nAConfirmer ? '<button type="button" class="btn btn-ghost btn-sm" onclick="cmpConfirmerTout(\'' + sousId + '\')">Confirmer les ' + nAConfirmer + ' pré-rangé' + (nAConfirmer > 1 ? 's' : '') + '</button>' : '') +
-      '<button type="button" class="btn btn-ghost btn-sm" onclick="terminerSynthese()">🏁 Terminer la mise en commun</button>' +
     '</div></div>';
 
   const etiqCmp = sousId === 'cp' ? etiquettesCD() : estVoletDecoupable(sousId) ? etiquettesVolets() : {};
@@ -24123,7 +24244,9 @@ function renderComparateur() {
       (tag ? '<span class="cmp-tag">' + tag + '</span>' : '') +
       '<div class="cmp-el-texte">' + esc(item.texte) + '</div>' +
       '<div class="cmp-el-source">Évt. ' + (item.evtIdx + 1) + (src ? ' — ' + esc(src) : '') + ' · ' +
-        '<button type="button" class="cmp-lien cmp-lien-seul" onclick="ouvrirDetailEvt(' + item.evtIdx + ',\'' + sousId + '\',event)">détail</button></div></td>';
+        '<button type="button" class="cmp-lien cmp-lien-seul" onclick="ouvrirDetailEvt(' + item.evtIdx + ',\'' + sousId + '\',event)">détail</button></div>' +
+      '<div class="cmp-el-actions"><button type="button" class="cmp-lien cmp-lien-seul" onclick="revoirDecoupage(' + item.evtIdx + ',' + jsArg(item.id) + ')">✂ revoir le découpage</button>' +
+        (item.vide ? '' : '<button type="button" class="cmp-lien cmp-lien-seul" onclick="ecarterElement(' + jsArg(sousId) + ',' + jsArg(item.id) + ')" title="Le passage part en « Non retenu » : il reste dans le déclaratif">✕ retirer</button>') + '</div></td>';
   };
   const celluleCopie = (slot, item, ids, autre) => {
     const c = comp[slot];
@@ -24148,9 +24271,7 @@ function renderComparateur() {
     const proposer = l.s.length ? '' : accordC(sousId, l).map(id =>
       '<button type="button" class="cmp-prendre" onclick="cmpRanger(' + jsArg(sousId) + ',' + jsArg(item.id) + ',' + jsArg(id) + ')" title="A et B ont rangé cet élément dans des catégories reprises dans celle-ci">→ ' +
         esc(cheminCatDans(catsS, id)) + ' <span class="tc-ab">A et B</span></button>').join('');
-    const choix = '<select class="cmp-choix" aria-label="Ranger dans la typologie commune" onchange="cmpAjouter(' + jsArg(sousId) + ',' + jsArg(item.id) + ',this)">' +
-      '<option value="">+ Ranger dans…</option>' + (l.s.length ? '<option value="__aucune">— Aucune catégorie (retirer) —</option>' : '') + optionsC(l.s).map(o => '<option value="' + esc(o.id) + '">' + esc(o.chemin) + '</option>').join('') +
-      '<option value="__nouvelle">Nouvelle catégorie…</option></select>';
+    const choix = '<button type="button" class="cmp-choix" aria-haspopup="menu" onclick="menuRanger(this,' + jsArg(sousId) + ',' + jsArg(item.id) + ')">+ Ranger dans… ▾</button>';
     return '<td class="cmp-cell cmp-synth">' + (puces || '<span class="cmp-rien">Pas encore rangé</span>') +
       (conf ? '<button type="button" class="cmp-prendre tc-confirmer" onclick="cmpConfirmer(' + jsArg(sousId) + ',' + jsArg(item.id) + ')">✓ Confirmer</button>' : '') +
       '<div class="cmp-arbitrer">' + proposer + choix + '</div></td>';
@@ -24161,7 +24282,7 @@ function renderComparateur() {
     corps = '<tr><td colspan="4" class="cmp-vide">' + pourquoi[cmpFiltre] + '</td></tr>';
   } else {
     corps = lignes.map(({item, l}) =>
-      '<tr class="cmp-ligne' + (accordC(sousId, l).length ? ' tc-accord' : '') + '" data-item-id="' + esc(item.id) + '">' +
+      '<tr class="cmp-ligne" data-item-id="' + esc(item.id) + '">' +
         celluleElement(item) + celluleCopie('A', item, l.a || [], l.autreA) + celluleCopie('B', item, l.b || [], l.autreB) + celluleC(item, l) +
       '</tr>').join('');
   }
@@ -24170,12 +24291,15 @@ function renderComparateur() {
   // Chaque geste redessine la page : sans ça, le tableau remonterait en haut à chaque clic.
   const tableauAvant = zone.querySelector('.cmp-wrap');
   const hautAvant = tableauAvant && zone.dataset.vue === sousId + '|' + cmpFiltre ? tableauAvant.scrollTop : 0;
-  zone.innerHTML = copies + onglets +
+  const restes = resteAMettreEnCommun();
+  const nRestes = restes.reduce((n, x) => n + x.n, 0);
+  const fin = '<div class="cmp-fin"><span class="discret">' + (nRestes ? nRestes + ' élément' + (nRestes > 1 ? 's' : '') + ' encore sans catégorie commune' : '✓ Tout est rangé dans la typologie commune') + '</span>' +
+    '<button type="button" class="bt cmp-terminer' + (nRestes ? ' grise" aria-disabled="true' : ' plein') + '" onclick="demanderFinMiseEnCommun()">🏁 Terminer la mise en commun</button></div>';
+  zone.innerHTML = copies + fin + onglets +
     '<section class="tc-partie"><div class="surtitre">1 · Les typologies</div>' +
-      '<div class="tc-typos">' + listeCopie('A') + colonneC() + listeCopie('B') + '</div>' + grille() + '</section>' +
+      '<div class="tc-typos">' + listeCopie('A') + colonneC() + listeCopie('B') + '</div></section>' +
     '<section class="tc-partie"><div class="surtitre">2 · Ranger chaque élément dans la typologie commune</div>' + barre +
-      '<p class="cmp-legende"><i class="cmp-i-identique"></i> A et B sont d\'accord : leurs catégories mènent à la même catégorie commune' +
-        '<span class="cmp-sep">·</span><span class="cmp-chip a-confirmer tc-legende-chip">pré-rangé</span> à confirmer</p>' +
+      (nAConfirmer ? '<p class="cmp-legende"><span class="cmp-chip a-confirmer tc-legende-chip">pré-rangé</span> à confirmer</p>' : '') +
       '<div class="cmp-wrap"><table class="cmp-table"><thead><tr>' +
         '<th class="cmp-th cmp-th-el">Élément décrit</th>' + enteteCopie('A') + enteteCopie('B') +
         '<th class="cmp-th cmp-th-synth"><div class="cmp-slot"><span class="cmp-slot-lettre tc-lettre-c">C</span>Typologie commune</div>' +
@@ -24675,6 +24799,16 @@ function svgActiviteCode() {
 }
 
 const NOTES_VERSION = [
+  {
+    date: '2026-12-10',
+    version: 'v2026.12.10-3',
+    titre: "Mise en commun : un tableau plus net, et on peut corriger sans en sortir",
+    corps: `
+<p><b>Sur chaque ligne</b> (Arthur et Émilie) : « ✂ revoir le découpage » ouvre l'épisode dans Découper, avec un bouton pour revenir au même endroit ; « ✕ retirer » envoie le passage en « Non retenu », sans rien effacer du déclaratif. <b>Redécouper un épisode ne vide plus les colonnes A et B</b> : chaque passage resté le même garde ses catégories.</p>
+<p><b>Les menus montrent la couleur de chaque catégorie.</b> « Tous les éléments » dit combien il y en a. <b>« Terminer la mise en commun » est en haut</b>, grisé tant qu'un élément reste sans catégorie commune ; un clic dit où il en reste.</p>
+<p>Retirés, parce qu'ils ne servaient pas : le tableau « Où A et B se recouvrent » et le repère « A et B sont d'accord ».</p>
+`
+  },
   {
     date: '2026-12-10',
     version: 'v2026.12.10-2',
