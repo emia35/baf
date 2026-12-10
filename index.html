@@ -3242,6 +3242,7 @@ button.vase-palier-tete:hover .vase-palier-nom, button.vase-palier-tete:focus-vi
 }
 .volet-ligne.enfant .volet-nom{padding-left:14px;font-weight:500;color:var(--ink-soft);}
 .volet-ligne.enfant .volet-nom::before{content:'↳ ';}
+.volet-ligne.enfant.deux .volet-nom{padding-left:30px;}
 .volet-nom{
   flex:0 0 180px;font-weight:600;color:var(--ink);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
@@ -3626,6 +3627,17 @@ body.seq-selection .seq-case .seq-vide{display:none;}
 #view-synthese .volet-histo{margin-bottom:6px;}
 .synth-barre{display:grid;grid-template-columns:minmax(0,1fr) minmax(70px,150px) 30px;gap:12px;align-items:center;max-width:600px;margin:0 0 8px;font-size:13.5px;line-height:1.3;color:var(--ink);}
 .synth-barre .nom{overflow-wrap:anywhere;}
+.synth-barre.nsp{border-top:1px dashed var(--line);padding-top:6px;color:var(--ink-soft);}
+.synth-barre.nsp .b i{background:#8C8475;}
+.synth-vue{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;}
+.synth-vue button{font-size:12px;}
+.synth-cam{display:flex;flex-direction:column;align-items:stretch;gap:14px;max-width:600px;}
+.synth-cam .disque{width:150px;height:150px;border-radius:50%;flex:none;align-self:center;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+.synth-cam ul{list-style:none;margin:0;padding:0;font-size:13px;}
+.synth-cam li{display:flex;align-items:baseline;gap:7px;margin:0 0 4px;}
+.synth-cam li i{width:10px;height:10px;border-radius:50%;flex:none;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+.synth-cam li span{flex:1;overflow-wrap:anywhere;}
+.synth-cam li em{font-style:normal;color:var(--ink-soft);}
 .synth-barre .b{height:10px;border-radius:5px;background:var(--line-feuille);overflow:hidden;}
 .synth-barre .b i{display:block;height:100%;border-radius:5px;background:var(--bar,var(--slate));}
 .synth-barre .n{font-size:12.5px;color:var(--ink-soft);text-align:right;font-variant-numeric:tabular-nums;}
@@ -11251,6 +11263,7 @@ function histogrammeVolet(sous) {
       lignes.push({
         nom: cheminCat(sous.id, id),
         enfant: rang > 0,
+        deux: niveauDans(cats, id) > 1,
         color: cat.color || 'var(--ocre)',
         total: assignes.length,
         primaire: assignes.length - post,
@@ -11267,7 +11280,7 @@ function histogrammeVolet(sous) {
     ${lignes.map(l => {
       const largeurPrim = Math.round(l.primaire / max * 100);
       const largeurPost = Math.round(l.post / max * 100);
-      return `<div class="volet-ligne${l.enfant?' enfant':''}">
+      return `<div class="volet-ligne${l.enfant?' enfant':''}${l.deux?' deux':''}">
         <div class="volet-nom" title="${esc(l.nom)}">${esc(l.nom)}</div>
         <div class="volet-piste">
           <div class="volet-barre" style="width:${largeurPrim}%;background:${esc(l.color)};" title="${esc(l.primaire)} en comportement primaire"></div>
@@ -11467,7 +11480,9 @@ function refreshSynthese(){
     if (nonVides.length === 0) {
       synthM3El.innerHTML = '<span style="color:var(--ink-soft);font-style:italic;">L\u2019étape Catégoriser (module 2) n\u2019a pas encore été remplie.</span>';
     } else {
-      synthM3El.innerHTML = M3_SOUS.map(s => histogrammeVolet(s)).filter(Boolean).join('');
+      synthM3El.innerHTML = synthVue.forme === 'camembert'
+        ? M3_SOUS.map(s => barresSynth(s.id, s.label, 'tous les éléments')).filter(Boolean).map(h => '<div class="volet-histo">' + h + '</div>').join('')
+        : reglagesGraphe(null) + M3_SOUS.map(s => histogrammeVolet(s)).filter(Boolean).join('');
     }
   }
 
@@ -11486,29 +11501,73 @@ const NOMS_JOURS_SYNTH = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'sa
 function emSynth(t) { return '<em>' + esc(t) + '</em>'; }
 function guillemetsSynth(t) { return '« ' + t + ' »'; }
 function jourSemaine(e) { const d = e && e.date ? new Date(e.date + 'T12:00:00') : null; return d && !isNaN(d) ? (d.getDay() + 6) % 7 : -1; }
-// Les catégories racines d'un volet, avec le nombre d'éléments qu'elles portent (sous-catégories comprises), les plus fréquentes d'abord.
-function comptesVolet(sousId) {
+/* La lecture des graphiques de catégories (passe 258) : à quel niveau on regroupe, et sous quelle forme. Un seul réglage
+   pour toute la synthèse, le temps de la visite. */
+const synthVue = {niveau: 1, forme: 'barres'};
+function reglerSynthVue(cle, valeur) { synthVue[cle] = valeur; refreshSynthese(); }
+// Les catégories d'un volet regroupées au niveau voulu, avec le nombre d'éléments (leurs sous-catégories comprises), les plus
+// fréquentes d'abord. « Ne sait pas » n'en fait pas partie : ce n'est pas un résultat.
+function comptesVolet(sousId, niveau) {
   ensureM3();
-  const cats = state.m3.categories[sousId] || {};
+  const cats = state.m3.categories[sousId] || {}, profondeur = (niveau || 1) - 1;
   const presents = new Set(extraireItems(sousId).map(it => it.id));
-  return catsRacines(sousId).map(id => {
-    const vus = new Set();
-    [id].concat(catsDescendants(sousId, id)).forEach(c => ((cats[c] || {}).items || []).forEach(i => { if (presents.has(i)) vus.add(i); }));
-    return {id, nom: (cats[id] || {}).nom || '', n: vus.size};
-  }).filter(x => x.n > 0 && x.nom).sort((a, b) => b.n - a.n);
+  const groupes = {};
+  Object.keys(cats).forEach(id => {
+    if (id === NSP) return;
+    let g = id;
+    while (niveauDans(cats, g) > profondeur) g = cats[g].parent;
+    const vus = groupes[g] || (groupes[g] = new Set());
+    (cats[id].items || []).forEach(i => { if (presents.has(i)) vus.add(i); });
+  });
+  return Object.keys(groupes).map(g => ({id: g, nom: cheminCatDans(cats, g), n: groupes[g].size, color: cats[g].color}))
+    .filter(x => x.n > 0 && x.nom).sort((a, b) => b.n - a.n);
 }
-// Les barres d'une partie : une par catégorie racine (ses sous-catégories comprises), triées, d'une seule couleur — celle du volet.
+function nbNsp(sousId) {
+  const l = (((state.m3.categories || {})[sousId] || {})[NSP] || {}).items || [];
+  if (!l.length) return 0;
+  const presents = new Set(extraireItems(sousId).map(it => it.id));
+  return l.filter(i => presents.has(i)).length;
+}
+function reglagesGraphe(sousId) {
+  const cats = (sousId && state.m3.categories[sousId]) || {};
+  const prof = Object.keys(cats).reduce((m, id) => Math.max(m, niveauDans(cats, id)), 0);
+  const bt = (cle, v, texte, titre) => '<button type="button" class="' + (synthVue[cle] === v ? 'on' : '') + '" aria-pressed="' + (synthVue[cle] === v) + '" title="' + titre + '" onclick="reglerSynthVue(\'' + cle + '\',' + (typeof v === 'number' ? v : '\'' + v + '\'') + ')">' + texte + '</button>';
+  return '<div class="synth-vue no-print">' +
+    (prof ? '<span class="segment" role="group" aria-label="Niveau de lecture des catégories">' + Array.from({length: prof + 1}, (_, k) => bt('niveau', k + 1, 'Niveau ' + (k + 1), ['Les grandes catégories', 'Avec les sous-catégories', 'Le détail le plus fin'][k])).join('') + '</span>' : '') +
+    '<span class="segment" role="group" aria-label="Forme du graphique">' + bt('forme', 'barres', 'Barres', 'Histogramme') + bt('forme', 'camembert', 'Camembert', 'Parts des classements') + '</span></div>';
+}
+// Un camembert et sa légende. Deux catégories de même couleur (une famille) en reçoivent de différentes, pour se distinguer.
+function camembert(l) {
+  const total = l.reduce((a, c) => a + c.n, 0), prises = [];
+  const couleurs = l.map((c, k) => {
+    let coul = couleurSure(c.color) || catColorFor(k);
+    for (let i = 0; prises.indexOf(coul) !== -1 && i < CAT_COLORS.length; i++) coul = CAT_COLORS[(k + i) % CAT_COLORS.length];
+    if (prises.indexOf(coul) !== -1) coul = 'hsl(' + (k * 47 % 360) + ',45%,55%)';
+    prises.push(coul);
+    return coul;
+  });
+  let d = 0;
+  const parts = l.map((c, k) => { const a = d; d += c.n / total * 100; return couleurs[k] + ' ' + a.toFixed(2) + '% ' + d.toFixed(2) + '%'; });
+  return '<div class="synth-cam"><div class="disque" role="img" aria-label="Camembert ; les valeurs sont dans la légende" style="background:conic-gradient(' + parts.join(',') + ')"></div><ul>' +
+    l.map((c, k) => '<li><i style="background:' + couleurs[k] + '"></i><span>' + esc(c.nom) + '</span> <b>' + c.n + '</b> <em>' + Math.round(c.n / total * 100) + ' %</em></li>').join('') + '</ul></div>';
+}
+// Les graphiques d'une partie : une barre (ou une part) par catégorie du niveau choisi, d'une seule couleur en barres — celle du volet.
 function barresSynth(sousId, titre, precision) {
-  const l = comptesVolet(sousId);
-  if (!l.length) return '';
+  const l = comptesVolet(sousId, synthVue.niveau), nsp = nbNsp(sousId);
+  if (!l.length && !nsp) return '';
   const cats = state.m3.categories[sousId] || {};
   const classes = new Set();
   Object.keys(cats).forEach(id => (cats[id].items || []).forEach(i => classes.add(i)));
   const presents = extraireItems(sousId).map(it => it.id);
   const nClasses = presents.filter(i => classes.has(i)).length;
+  const max = Math.max(nsp, l.length ? l[0].n : 0);
+  const barre = (nom, n, extra) => '<div class="synth-barre' + extra + '"><span class="nom" title="' + esc(nom) + '">' + esc(nom) + '</span>' +
+    '<span class="b"><i style="width:' + Math.round(n / max * 100) + '%"></i></span><span class="n">' + n + '</span></div>';
   return '<div class="feuille-titre">' + esc(titre) + ' <small>' + esc(precision) + ' · ' + nClasses + ' classé' + (nClasses > 1 ? 's' : '') + ' sur ' + presents.length + '</small></div>' +
-    l.map(c => '<div class="synth-barre"><span class="nom" title="' + esc(c.nom) + '">' + esc(c.nom) + '</span>' +
-      '<span class="b"><i style="width:' + Math.round(c.n / l[0].n * 100) + '%"></i></span><span class="n">' + c.n + '</span></div>').join('');
+    reglagesGraphe(sousId) +
+    (synthVue.forme === 'camembert' && l.length
+      ? camembert(l) + (nsp ? '<p class="discret">« Ne sait pas » : ' + nsp + ', hors du graphique.</p>' : '')
+      : l.map(c => barre(c.nom, c.n, '')).join('') + (nsp ? barre('Ne sait pas', nsp, ' nsp') : ''));
 }
 // La carte des épisodes par moment de la journée (lignes, dans l'ordre des heures) et par jour de la semaine (colonnes).
 function chaleurMomentsJours(evts) {
@@ -12781,7 +12840,7 @@ async function lancerExportWordEnClair(){
    en .doc : Word sur ordinateur l'ouvrait, Word sur téléphone la disait endommagée. La copie de l'écran est désormais
    relue élément par élément, avec les styles que la page lui donne (gras, italique, couleur, police de lecture, taille),
    et réécrite en OOXML : titres, paragraphes, listes, tableaux, et les graphiques en images. */
-const DOCX_IGNORES = '.synth-barre .b, .synth-ecart .axe, .synth-ecart .seg, .synth-ecart .base, .synth-ecart .obs, .synth-ecart .eff, ' +
+const DOCX_IGNORES = '.synth-vue, .synth-cam .disque, .synth-barre .b, .synth-ecart .axe, .synth-ecart .seg, .synth-ecart .base, .synth-ecart .obs, .synth-ecart .eff, ' +
   '.synth-lire-ex, .volet-piste, .corr-bar-wrap, .m1-progress, .indice-bar-outer, script, style, template';
 function hexCouleur(c) {
   const m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(String(c || '').trim());
@@ -16797,6 +16856,22 @@ const _CONTROLES = [
       return _bancEgal('proposé | chemin | pas dans sa descendance | pas quatre niveaux | rien sous une feuille', 'Hypo:2 | Sensoriel › Hypo › Visuel | true | true | true',
         [propose, chemin, trop, quatre, feuille].join(' | '));
     } finally { window.persist = garde; state.m3 = JSON.parse(sauve); }
+  }},
+  {nom:'Passe 258 : la synthèse se lit par niveau de catégories, en barres ou en camembert, et « Ne sait pas » n\'y est jamais un résultat', test: () => {
+    ensureM3();
+    const evts = state.m2.evenements, sauveEvts = evts.slice(), sauve = JSON.stringify(state.m3), vue = Object.assign({}, synthVue);
+    try {
+      evts.splice(0, evts.length, {id: 'e_banc258', date: '2026-03-02', comportement: 'Crie', antecedents: [{id: 'a1', texte: 'Un'}, {id: 'a2', texte: 'Deux'}, {id: 'a3', texte: 'Trois'}], interventions: []});
+      state.m3 = JSON.parse(sauve); state.m3.sequences = {}; state.m3.decoupages = {}; state.m3.decoupagesVolets = {};
+      state.m3.categories = {cp: {}, contexte: {}, antecedents: {}, consequences: {}, interventions: {}};
+      const ids = extraireItems('antecedents').filter(x => !x.vide).map(x => x.id);
+      state.m3.categories.antecedents = {d: {nom: 'Demande', items: []}, r: {nom: 'Rangement', parent: 'd', items: [ids[0]]}, t: {nom: 'Toilette', parent: 'd', items: [ids[1]]}, nsp: {nom: 'Ne sait pas', items: [ids[2]]}};
+      const lire = n => comptesVolet('antecedents', n).map(c => c.nom + '=' + c.n).join(',');
+      synthVue.forme = 'camembert'; synthVue.niveau = 1;
+      const d = document.createElement('div'); d.innerHTML = barresSynth('antecedents', 'Antécédents', 'x');
+      return _bancEgal('niveau 1 | niveau 2 | camembert | parts | « Ne sait pas » à part', 'Demande=2 | Demande › Rangement=1,Demande › Toilette=1 | 1 | 1 | true',
+        [lire(1), lire(2), d.querySelectorAll('.synth-cam').length, d.querySelectorAll('.synth-cam li').length, /hors du graphique/.test(d.textContent)].join(' | '));
+    } finally { Object.assign(synthVue, vue); evts.splice(0, evts.length, ...sauveEvts); state.m3 = JSON.parse(sauve); }
   }},
   {nom:'Export pour le bilan (passe 250) : un vrai .docx, le déclaratif en entier, les graphiques en images, un XML que Word sur téléphone accepte', test: () => {
     const evts = state.m2.evenements, sauve = evts.slice();
@@ -25166,6 +25241,16 @@ function svgActiviteCode() {
 }
 
 const NOTES_VERSION = [
+  {
+    date: '2026-12-10',
+    version: 'v2026.12.10-8',
+    titre: "Synthèse : niveau de lecture, barres ou camembert",
+    corps: `
+<p><b>Les graphiques de catégories de la synthèse</b> (Arthur et Émilie) se lisent au niveau choisi (les grandes catégories, les sous-catégories, le détail) et <b>en barres ou en camembert</b>. Le camembert montre les parts des classements. Un seul réglage vaut pour toute la page.</p>
+<p><b>« Ne sait pas » n'est plus compté comme un résultat</b> : il pouvait apparaître dans « Ce qui précède le plus souvent ». Il est montré à part, en dernier.</p>
+<p>La présentation de l'efficacité des interventions viendra après votre choix sur la maquette n° 6.</p>
+`
+  },
   {
     date: '2026-12-10',
     version: 'v2026.12.10-7',
