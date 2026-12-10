@@ -3470,7 +3470,11 @@ body.vue-analyser main{padding-bottom:0;}
 .seq-m-antecedents{background:var(--vol-antecedent-hl);}
 .seq-m-cds{background:var(--vol-comportement-hl);}
 .seq-m-interventions{background:var(--vol-intervention-hl);}
-.seq-m-consequence{background:var(--vol-consequence-hl);}
+.seq-m-consequence,.seq-m-suites{background:var(--vol-consequence-hl);}
+.seq-suite{margin:6px 0 0;padding:5px 0 0 10px;border-top:1px dashed var(--line);}
+.seq-suite-nom{display:block;font-size:11px;font-weight:600;color:var(--vol-consequence-deep);}
+.seq-fin-inconnue{font-style:italic;color:var(--ink-faint);font-size:12.5px;}
+.seq-terminer{display:flex;justify-content:flex-end;margin:14px 0 4px;}
 .seq-m-ecarte{background:rgba(140,132,117,.16);text-decoration:line-through;text-decoration-color:rgba(140,132,117,.5);}
 .seq-m-double{box-shadow:inset 0 -2.5px 0 var(--ink-faint);}
 .seq-m.allume,.seq-m.flash{background:var(--sel);}
@@ -6416,7 +6420,7 @@ function renderAnalyseBarre() {
   if (mode === 0) {
     const t = travailSeq(evt), cov = couvertureSequence(evt, t.seq);
     droite = '<span class="analyse-anneau" title="La part du déclaratif rangée dans la séquence">' + anneauSvg(cov.pct) + '<span><b>' + cov.pct + ' %</b> rangé</span></span>' +
-      (decoupageFige() ? '' : '<button type="button" class="bt' + (t.seq.termine ? ' fait' : (cov.pct >= 100 ? ' plein' : '')) + '" onclick="basculerTermineSeq()" title="' + (t.seq.termine ? 'Rouvrir le rangement de cet épisode' : 'Marquer le rangement de cet épisode comme terminé') + '">' + (t.seq.termine ? '✓ Rangé' : 'Rangement terminé') + '</button>');
+      (decoupageFige() ? '' : '<button type="button" class="bt' + (t.seq.termine ? ' fait' : ' plein') + '" onclick="basculerTermineSeq()" title="' + (t.seq.termine ? 'Rouvrir le rangement de cet épisode' : 'Marquer le rangement de cet épisode comme terminé') + '">' + (t.seq.termine ? '✓ Rangé' : 'Rangement terminé') + '</button>');
   } else {
     const c = classesEpisode(evt);
     droite = '<span class="analyse-anneau" title="Les éléments de cet épisode qui ont au moins une catégorie">' + anneauSvg(c.n ? Math.round(c.k / c.n * 100) : 100) + '<span><b>' + c.k + ' / ' + c.n + '</b> classés dans cet épisode</span></span>';
@@ -6484,25 +6488,26 @@ const SLOTS_SEQ = {
   cds:           {nom: 'CD',           vol: 'comportement',  aide: 'le comportement-défi ; plusieurs si c\'est en même temps'},
   interventions: {nom: 'Intervention', vol: 'intervention',  aide: 'ce que l\'entourage a fait'},
   consequence:   {nom: 'Conséquence',  vol: 'consequence',   aide: 'ce que ça a changé pour la personne'},
+  suites:        {nom: 'Conséquence d\'intervention', vol: 'consequence', aide: 'ce que l\'intervention lui a apporté ou évité'},
   ecarte:        {nom: 'Non retenu',   vol: null,            aide: 'ce qui n\'entre pas dans la séquence'}
 };
 const VOLETS_SEQUENCE = {contexte: 'contexte', antecedents: 'antecedents', consequence: 'consequences', interventions: 'interventions'};
 function sequenceVide() { return {v: 1, origine: '', termine: false, contexte: [], phases: [nouvellePhase()], consequence: [], ecarte: []}; }
-function nouvellePhase() { return {id: nouvelIdDecoupe(), antecedents: [], cds: [], interventions: []}; }
+function nouvellePhase() { return {id: nouvelIdDecoupe(), antecedents: [], cds: [], interventions: [], suites: []}; }
 function sequenceEnregistree(evtId) { return (((state.m3 || {}).sequences) || {})[evtId] || null; }
 function clone(x) { return x === undefined ? undefined : JSON.parse(JSON.stringify(x)); }
 function seqEstVide(seq) {
   return !seq || (!seq.contexte.length && !seq.consequence.length && !(seq.ecarte || []).length &&
-    seq.phases.every(p => !p.antecedents.length && !p.cds.length && !p.interventions.length));
+    seq.phases.every(p => !p.antecedents.length && !p.cds.length && !p.interventions.length && !(p.suites || []).length));
 }
 function listeDeCle(seq, cle) {
-  const m = /^p(\d+)\.(antecedents|cds|interventions)$/.exec(cle);
-  if (m) { const p = seq.phases[+m[1]]; return p ? p[m[2]] : null; }
+  const m = /^p(\d+)\.(antecedents|cds|interventions|suites)$/.exec(cle);
+  if (m) { const p = seq.phases[+m[1]]; return p ? (p[m[2]] || (p[m[2]] = [])) : null; }
   return ['contexte', 'consequence', 'ecarte'].indexOf(cle) !== -1 ? seq[cle] : null;
 }
 function clesSlots(seq) {
   const cles = [['contexte', 'Contexte']];
-  seq.phases.forEach((p, i) => ['antecedents', 'cds', 'interventions'].forEach(s =>
+  seq.phases.forEach((p, i) => ['antecedents', 'cds', 'interventions', 'suites'].forEach(s =>
     cles.push(['p' + i + '.' + s, 'Phase ' + (i + 1) + ' · ' + SLOTS_SEQ[s].nom])));
   cles.push(['consequence', 'Conséquence'], ['ecarte', 'Non retenu']);
   return cles;
@@ -6510,7 +6515,7 @@ function clesSlots(seq) {
 function placementsSeq(seq) {
   const out = [];
   seq.contexte.forEach(c => out.push({cle: 'contexte', slot: 'contexte', phase: null, cit: c}));
-  seq.phases.forEach((p, i) => ['antecedents', 'cds', 'interventions'].forEach(s => p[s].forEach(c => out.push({cle: 'p' + i + '.' + s, slot: s, phase: i, cit: c}))));
+  seq.phases.forEach((p, i) => ['antecedents', 'cds', 'interventions', 'suites'].forEach(s => (p[s] || []).forEach(c => out.push({cle: 'p' + i + '.' + s, slot: s, phase: i, cit: c}))));
   seq.consequence.forEach(c => out.push({cle: 'consequence', slot: 'consequence', phase: null, cit: c}));
   (seq.ecarte || []).forEach(c => out.push({cle: 'ecarte', slot: 'ecarte', phase: null, cit: c}));
   return out;
@@ -6519,8 +6524,8 @@ function placementsSeq(seq) {
 function etiquettesDeCits(seq, n) {
   const lab = {};
   seq.contexte.forEach((c, k) => { lab[c.id] = 'Contexte ' + n + '.' + (k + 1); });
-  seq.phases.forEach((p, i) => ['antecedents', 'cds', 'interventions'].forEach(s =>
-    p[s].forEach((c, k) => { lab[c.id] = SLOTS_SEQ[s].nom + ' ' + n + '.' + (i + 1) + '.' + (k + 1); })));
+  seq.phases.forEach((p, i) => ['antecedents', 'cds', 'interventions', 'suites'].forEach(s =>
+    (p[s] || []).forEach((c, k) => { lab[c.id] = SLOTS_SEQ[s].nom + ' ' + n + '.' + (i + 1) + '.' + (k + 1); })));
   seq.consequence.forEach((c, k) => { lab[c.id] = 'Conséquence ' + n + '.' + (k + 1); });
   (seq.ecarte || []).forEach(c => { lab[c.id] = 'Non retenu'; });
   return lab;
@@ -6674,16 +6679,13 @@ function citDeChamp(evt, champ) {
   const brut = texteChamp(evt, champ), t = String(brut || '').trim();
   return t ? {id: nouvelIdDecoupe(), champ, debut: brut.indexOf(t), texte: t} : null;
 }
-// La proposition de la BAF : ce que le déclarant a rangé lui-même dans les cases du formulaire. À corriger librement.
+// La proposition de la BAF : les cases claires seulement (antécédent, CD, intervention). Le reste, c'est l'analyste qui le découpe (passe 255).
 function propositionSequence(evt) {
   const seq = sequenceVide();
   const ajoute = (liste, champ) => { const c = citDeChamp(evt, champ); if (c) liste.push(c); };
-  ['lieu', 'presences'].forEach(c => ajoute(seq.contexte, c));
-  champsContexte(evt).forEach(c => ajoute(seq.contexte, c.champ));
   let p = seq.phases[0];
   const repetes = antecedentsRepetes(evt);
   (evt.antecedents || []).forEach((a, i) => { const champ = 'antecedents.' + cleObjDecoupe(a, i) + '.texte'; if (!repetes[champ]) ajoute(p.antecedents, champ); });
-  ajoute(p.antecedents, 'etatAvant');
   if (!etapeDetailRemplie(evt, 'antecedent')) ajoute(p.antecedents, 'resumes.antecedent');
   if (evt.comportement && evt.comportement.trim()) ajoute(p.cds, 'comportement'); else ajoute(p.cds, 'resumes.comportement');
   (evt.interventions || []).forEach((iv, i) => {
@@ -6701,8 +6703,6 @@ function propositionSequence(evt) {
   });
   if (!etapeDetailRemplie(evt, 'intervention')) ajoute(seq.phases[0].interventions, 'resumes.intervention');
   ajoute(seq.phases[0].interventions, 'interAutre');
-  ['obtenu', 'evite', 'finPersonne'].forEach(c => ajoute(seq.consequence, c));
-  if (!etapeDetailRemplie(evt, 'consequence')) ajoute(seq.consequence, 'resumes.consequence');
   return seq;
 }
 // L'ancien découpage de l'épisode (CD, contexte, antécédents, conséquences, interventions) est repris tel quel, là où il existe.
@@ -6764,18 +6764,18 @@ function projeterSequence(evt, seq) {
   const id = evt.id;
   if (!state.m3.decoupagesVolets) state.m3.decoupagesVolets = {};
   if (!state.m3.decoupages) state.m3.decoupages = {};
-  const unites = l => l.map(c => ({id: c.id, champ: c.champ, debut: c.debut, texte: c.texte}));
-  const tous = k => [].concat.apply([], (seq ? seq.phases : []).map(p => p[k]));
+  const unites = l => l.map(c => Object.assign({id: c.id, champ: c.champ, debut: c.debut, texte: c.texte}, c.suite ? {suite: true} : {}));
+  const tous = k => [].concat.apply([], (seq ? seq.phases : []).map(p => p[k] || []));
   const volet = (nom, liste) => {
     const reg = state.m3.decoupagesVolets[nom] || (state.m3.decoupagesVolets[nom] = {});
-    // Tout a été retiré depuis la mise en commun (passe 253) : le volet reste vide, la réponse du formulaire ne revient pas.
+    // Rangement terminé, ou tout retiré depuis la mise en commun : le volet reste vide, la réponse du formulaire ne revient pas.
     if (liste.length) reg[id] = {unites: unites(liste)};
-    else if (seq && (seq.ecarte || []).some(c => c.volet === nom)) reg[id] = {unites: [], retire: true};
+    else if (seq && (seq.termine || (seq.ecarte || []).some(c => c.volet === nom))) reg[id] = {unites: [], retire: true};
     else delete reg[id];
   };
   volet('contexte', seq ? seq.contexte : []);
   volet('antecedents', tous('antecedents'));
-  volet('consequences', seq ? seq.consequence : []);
+  volet('consequences', tous('suites').map(c => Object.assign({}, c, {suite: true})).concat(seq ? seq.consequence : []));
   volet('interventions', tous('interventions'));
   const cds = tous('cds');
   if (cds.length) state.m3.decoupages[id] = {mode: seq.phases.filter(p => p.cds.length).length > 1 ? 'sequence' : 'simultane', unites: unites(cds), charnieres: []};
@@ -6976,10 +6976,19 @@ function chipSeq(evt, seq, cle, cit, noms) {
       Object.keys(SENS_EFFET).map(k => '<button type="button" class="seq-effet-bt ' + k + (sens === k ? ' on' : '') + '" aria-pressed="' + (sens === k) + '" title="' + esc(SENS_EFFET[k].nom) + (sens === k ? ' — recliquer : pas d\'effet noté' : '') + '" onclick="choisirEffetSeq(\'' + esc(cit.id) + '\',\'' + (sens === k ? '' : k) + '\')">' + SENS_EFFET[k].fleche + (sens === k ? ' ' + esc(SENS_EFFET[k].nom) : '') + '</button>').join('') +
       '</span>' + (duDeclarant && cit.effet === undefined ? '<span class="sens-defaut" title="Le déclarant l\'a indiqué dans le formulaire : vous pouvez le confirmer ou le corriger.">d\'après le déclarant</span>' : (sens ? '' : '<span class="sens-aucun">pas d\'effet noté</span>')) + '</div>';
   }
+  // Sous l'intervention : ce qu'elle a apporté ou évité à la personne.
+  let suite = '';
+  const ph = /^p(\d+)\.interventions$/.exec(cle);
+  if (ph) {
+    const phase = seq.phases[+ph[1]], cleSuite = 'p' + ph[1] + '.suites';
+    suite = '<div class="seq-suite"><span class="seq-suite-nom" title="Ce que l\'intervention lui a apporté ou évité">↳ Conséquence de l\'intervention</span>' +
+      (phase.suites || []).filter(x => ivDeSuite(phase, x) === cit.id).map(x => chipSeq(evt, seq, cleSuite, x, noms)).join('') +
+      '<button type="button" class="seq-ici" data-ici="' + cleSuite + '" onmousedown="event.preventDefault()" onclick="placerSelectionSeq(\'' + cleSuite + '\',\'' + esc(cit.id) + '\')"' + (selSeq ? '' : ' disabled') + ' title="Sélectionnez d\'abord, à gauche, le passage qui le dit">＋ Ranger ici</button></div>';
+  }
   return '<div class="seq-chip' + (effet ? ' seq-chip-iv' : '') + '" data-cit="' + esc(cit.id) + '" style="--c:' + couleurCleSeq(cle) + ';">' +
     '<span class="seq-chip-num" title="' + esc(nom) + '">' + esc(numeroSeulSeq(nom)) + '</span>' +
     '<div class="seq-chip-corps"><span class="seq-chip-texte" title="Cliquer : voir ce passage dans le déclaratif" onclick="montrerCitSeq(\'' + esc(cit.id) + '\')">« ' + esc(texte) + ' »</span>' +
-      (aussi.length ? '<span class="seq-chip-aussi" title="Le même passage est aussi rangé là">↺ aussi ' + esc(aussi.join(', ')) + '</span>' : '') + effet + '</div>' +
+      (aussi.length ? '<span class="seq-chip-aussi" title="Le même passage est aussi rangé là">↺ aussi ' + esc(aussi.join(', ')) + '</span>' : '') + effet + suite + '</div>' +
     '<span class="seq-chip-actions"><button type="button" class="seq-chip-deplacer" title="Déplacer, ou mettre aussi ailleurs" aria-label="Déplacer ou copier ce passage" onclick="ouvrirMenuCitSeq(\'' + esc(cit.id) + '\', this)">⇄</button>' +
       '<button type="button" class="seq-chip-x" title="Retirer ce passage (le texte redevient « pas encore traité »)" aria-label="Retirer" onclick="retirerCitSeq(\'' + esc(cit.id) + '\')">✕</button></span></div>';
 }
@@ -7001,7 +7010,7 @@ function caseSeq(evt, seq, cle, noms, opts) {
   const items = liste.map(x => opts.rappel ? chipLectureSeq(evt, slot, x, noms) : chipSeq(evt, seq, cle, x, noms)).join('');
   const ici = opts.rappel ? '' : '<button type="button" class="seq-ici" data-ici="' + cle + '" onmousedown="event.preventDefault()" onclick="placerSelectionSeq(\'' + cle + '\')"' + (selSeq ? '' : ' disabled') + ' title="Ranger ici le passage sélectionné à gauche">＋ Ranger ici</button>';
   return '<div class="seq-case' + (opts.seule ? ' seule' : '') + '" style="--c:' + couleurCleSeq(cle) + '"><div class="seq-case-nom"><i></i>' + esc(opts.titre || c.nom) + '</div><div>' +
-    (items || '<div class="seq-vide">—</div>') + ici + '</div></div>';
+    (items || (cle === 'consequence' ? '<div class="seq-vide seq-fin-inconnue">On ne sait pas comment ça s\'est terminé</div>' : '<div class="seq-vide">—</div>')) + ici + '</div></div>';
 }
 /* Panneau 2 : la séquence de l'épisode, en frise — Contexte → Phases → Conséquence. */
 function renderDecouper() {
@@ -7015,8 +7024,8 @@ function renderDecouper() {
   const noms = etiquettesDeCits(seq, n), act = phaseActive(seq);
   const info = t.propose
     ? '<div class="seq-info"><span>✦</span><span>' + ({
-        formulaire: '<b>Proposée par la BAF</b> d\'après les cases du formulaire — corrigez librement. Rien n\'est enregistré avant votre première modification.',
-        ancien: '<b>Reprise de l\'ancien découpage</b>, complétée par les cases du formulaire — corrigez librement. Rien n\'est enregistré avant votre première modification.',
+        formulaire: '<b>Proposée par la BAF</b> d\'après les cases « Juste avant », « Ce qui s\'est passé » et « Intervention » — corrigez librement. Rien n\'est enregistré avant votre première modification.',
+        ancien: '<b>Reprise de l\'ancien découpage</b>, complétée par les cases « Juste avant » et « Intervention » — corrigez librement. Rien n\'est enregistré avant votre première modification.',
         vide: '<b>Rien à proposer</b> : sélectionnez un passage à gauche, une barre propose où le ranger.'
       })[t.origine] + '</span>' + (t.origine === 'vide' ? '' : '<button type="button" class="bt-lien" onclick="recommencerSeq()">Partir de zéro</button>') + '</div>'
     : '';
@@ -7030,7 +7039,8 @@ function renderDecouper() {
           (i < seq.phases.length - 1 ? '<button type="button" title="Descendre cette phase" aria-label="Descendre" onclick="event.stopPropagation(); deplacerPhaseSeq(' + i + ', 1)">↓</button>' : '') +
           (seq.phases.length > 1 ? '<button type="button" title="Supprimer cette phase" aria-label="Supprimer la phase" onclick="event.stopPropagation(); supprimerPhaseSeq(' + i + ')">✕</button>' : '') +
         '</span></div>' +
-      ['antecedents', 'cds', 'interventions'].map(s => caseSeq(evt, seq, 'p' + i + '.' + s, noms)).join('') + '</div></div>').join('');
+      ['antecedents', 'cds', 'interventions'].map(s => caseSeq(evt, seq, 'p' + i + '.' + s, noms)).join('') +
+      (!p.interventions.length && (p.suites || []).length ? caseSeq(evt, seq, 'p' + i + '.suites', noms) : '') + '</div></div>').join('');
   const ecarte = (seq.ecarte || []).length;
   el.innerHTML = info +
     '<div class="seq-frise">' +
@@ -7039,7 +7049,9 @@ function renderDecouper() {
       '<button type="button" class="seq-ajouter-phase" onclick="ajouterPhaseSeq()"><span>＋</span>Ajouter une phase</button>' +
       noeud('Conséquence', 'ce que ça a changé pour la personne', 'var(--vol-consequence-deep)', '<div class="seq-phase simple">' + caseSeq(evt, seq, 'consequence', noms, {seule: true}) + '</div>') +
     '</div>' +
-    '<details class="seq-ecarte-details"' + (ecarte ? ' open' : '') + '><summary>Non retenu (' + ecarte + ')</summary>' + caseSeq(evt, seq, 'ecarte', noms, {seule: true}) + '</details>';
+    '<details class="seq-ecarte-details"' + (ecarte ? ' open' : '') + '><summary>Non retenu (' + ecarte + ')</summary>' +
+      (ecarte ? '<button type="button" class="bt-lien" onclick="montrerNonRetenuSeq()">👁 Les surligner dans le déclaratif</button>' : '') + caseSeq(evt, seq, 'ecarte', noms, {seule: true}) + '</details>' +
+    '<div class="seq-terminer"><button type="button" class="bt' + (seq.termine ? ' fait' : ' plein') + '" onclick="basculerTermineSeq()">' + (seq.termine ? '✓ Rangement terminé — rouvrir' : '✓ Rangement terminé') + '</button></div>';
 }
 /* Déplacer ou copier un passage : un menu flottant, au lieu d'une liste déroulante. */
 function fermerMenuCitSeq() { const m = document.getElementById('menu-cit-seq'); if (m) m.remove(); document.removeEventListener('mousedown', fermerMenuCitDehors, true); }
@@ -7119,8 +7131,20 @@ document.addEventListener('keydown', ev => {
 });
 
 /* ── Les gestes ── */
+// L'intervention d'une phase est ce qui précède la suivante : elle s'y range aussi (on peut la retirer).
+function repercuterIntervention(evt, seq, i, cit) {
+  const suite = seq.phases[i + 1];
+  if (!suite || suite.antecedents.some(c => c.champ === cit.champ && c.debut === cit.debut && c.texte === cit.texte)) return;
+  suite.antecedents.push({id: nouvelIdDecoupe(), champ: cit.champ, debut: cit.debut, texte: cit.texte});
+  trierSlot(evt, suite.antecedents);
+}
+// L'intervention à laquelle se rattache une « conséquence d'intervention » ; à défaut, la dernière de sa phase.
+function ivDeSuite(phase, cit) {
+  const l = phase.interventions;
+  return l.some(x => x.id === cit.iv) ? cit.iv : (l.length ? l[l.length - 1].id : '');
+}
 function trouverCitSeq(seq, id) { return placementsSeq(seq).find(p => p.cit.id === id) || null; }
-function placerSelectionSeq(cle) {
+function placerSelectionSeq(cle, iv) {
   const evt = analyseEpisodeCourant(), s = selSeq;
   if (!evt || !s) return;
   modifierSeq(evt, seq => {
@@ -7129,8 +7153,10 @@ function placerSelectionSeq(cle) {
     const m = /^p(\d+)\./.exec(cle);
     if (m) analyseEtat().phase = +m[1];
     if (liste.some(c => c.champ === s.champ && c.debut === s.debut && c.texte === s.texte)) return;
-    liste.push({id: nouvelIdDecoupe(), champ: s.champ, debut: s.debut, texte: s.texte});
+    const cit = Object.assign({id: nouvelIdDecoupe(), champ: s.champ, debut: s.debut, texte: s.texte}, iv ? {iv} : {});
+    liste.push(cit);
     trierSlot(evt, liste);
+    if (m && /\.interventions$/.test(cle)) repercuterIntervention(evt, seq, +m[1], cit);
   });
   selSeq = null; cacherBulleSeq();
   const sl = window.getSelection(); if (sl) sl.removeAllRanges();
@@ -7153,19 +7179,25 @@ function actionCitSeq(id, valeur) {
     if (m[1] === 'mv') { const l = listeDeCle(seq, p.cle); l.splice(l.indexOf(p.cit), 1); }
     cible.push(copieCit);
     trierSlot(evt, cible);
+    const ph = /^p(\d+)\.interventions$/.exec(m[2]);
+    if (ph) repercuterIntervention(evt, seq, +ph[1], copieCit);
   });
 }
 function choisirPhaseSeq(i) { analyseEtat().phase = i; renderDecouper(); }
 function ajouterPhaseSeq() {
   const evt = analyseEpisodeCourant();
-  modifierSeq(evt, seq => { seq.phases.push(nouvellePhase()); analyseEtat().phase = seq.phases.length - 1; });
-  // Une phase vide ne change rien à la projection : on la garde dans le rangement en cours seulement.
+  modifierSeq(evt, seq => {
+    seq.phases.push(nouvellePhase());
+    const n = seq.phases.length - 1;
+    seq.phases[n - 1].interventions.forEach(c => repercuterIntervention(evt, seq, n - 1, c));
+    analyseEtat().phase = n;
+  });
   renderDecouper();
 }
 function supprimerPhaseSeq(i) {
   const evt = analyseEpisodeCourant(), seq = travailSeq(evt).seq, p = seq.phases[i];
   if (!p) return;
-  const n = p.antecedents.length + p.cds.length + p.interventions.length;
+  const n = p.antecedents.length + p.cds.length + p.interventions.length + (p.suites || []).length;
   if (n && !confirm('Supprimer la phase ' + (i + 1) + ' ? Les ' + n + ' passage' + (n > 1 ? 's' : '') + ' qu\'elle contient ne seront plus rangés (le texte redevient « pas encore traité »).')) return;
   modifierSeq(evt, s => { s.phases.splice(i, 1); });
   analyseEtat().phase = Math.max(0, Math.min(analyseEtat().phase || 0, travailSeq(evt).seq.phases.length - 1));
@@ -7175,13 +7207,42 @@ function deplacerPhaseSeq(i, delta) {
   const evt = analyseEpisodeCourant();
   modifierSeq(evt, seq => { const j = i + delta; if (j < 0 || j >= seq.phases.length) return; const p = seq.phases.splice(i, 1)[0]; seq.phases.splice(j, 0, p); analyseEtat().phase = j; });
 }
-function basculerTermineSeq() {
+// Les bouts de texte rangés nulle part : ils partent en « Non retenu » quand on termine, pour pouvoir les relire.
+function passagesRestants(evt, seq) {
+  const plages = {}, out = [];
+  placementsSeq(seq).forEach(p => { const b = bornesCitation(evt, p.cit); if (b) (plages[p.cit.champ] = plages[p.cit.champ] || []).push(b); });
+  champsARanger(evt).forEach(c => {
+    const rg = plages[c.champ] || [], pris = i => rg.some(r => i >= r.d && i < r.f);
+    let debut = 0;
+    for (let i = 0; i <= c.texte.length; i++) {
+      if (i < c.texte.length && !pris(i)) continue;
+      const bout = c.texte.slice(debut, i), net = bout.replace(/^[^\p{L}\p{N}]+/u, ''), texte = net.replace(/[^\p{L}\p{N}]+$/u, '');
+      if (texte) out.push({id: nouvelIdDecoupe(), champ: c.champ, debut: debut + bout.length - net.length, texte, auto: true});
+      debut = i + 1;
+    }
+  });
+  return out;
+}
+function basculerTermineSeq(sansDemande) {
   const evt = analyseEpisodeCourant(), t = travailSeq(evt);
-  if (!t.seq.termine) {
+  if (!t.seq.termine && !sansDemande) {
     const cov = couvertureSequence(evt, t.seq);
-    if (cov.restes.length && !confirm('Il reste du texte pas encore traité (' + cov.pct + ' % rangé). Marquer ce rangement comme terminé quand même ?\n\n(« Non retenu » sert à mettre de côté ce qui n\'entre pas dans la séquence.)')) return;
+    if (cov.restes.length && !confirm('Terminer le rangement de cet épisode ?\n\nLe texte pas encore rangé (' + (100 - cov.pct) + ' %) part en « Non retenu » : vous pourrez le relire, et en ranger au besoin.\n\nCatégoriser ne montrera plus, pour cet épisode, que ce que vous avez découpé.')) return;
   }
-  modifierSeq(evt, seq => { seq.termine = !seq.termine; });
+  modifierSeq(evt, seq => {
+    seq.termine = !seq.termine;
+    if (seq.termine) seq.ecarte = (seq.ecarte || []).concat(passagesRestants(evt, seq));
+    else seq.ecarte = (seq.ecarte || []).filter(c => !c.auto);
+  });
+  renderDecouper(); renderDeclaratifBrut();
+}
+function montrerNonRetenuSeq() {
+  const evt = analyseEpisodeCourant(); if (!evt) return;
+  const ids = (travailSeq(evt).seq.ecarte || []).map(c => c.id);
+  allumerCitSeq(ids, true);
+  const premier = document.querySelector('#declaratif-brut mark.seq-m-ecarte');
+  if (premier) premier.scrollIntoView({block: 'center', behavior: 'smooth'});
+  setTimeout(() => allumerCitSeq(ids, false), 4000);
 }
 // Repartir d'une page blanche : un rangement vide n'est pas enregistré, la proposition ne revient pas tant qu'on reste sur l'épisode.
 function recommencerSeq() {
@@ -7272,7 +7333,7 @@ document.addEventListener('mousedown', ev => {
 window.addEventListener('scroll', () => { const b = document.getElementById('seq-bulle'); if (b && !b.hidden) b.hidden = true; }, {passive: true});
 
 /* ── Le rappel de l'étape d'avant ── */
-const SLOT_VERS_VOLET = {contexte: 'contexte', antecedents: 'antecedents', cds: 'cp', interventions: 'interventions', consequence: 'consequences'};
+const SLOT_VERS_VOLET = {contexte: 'contexte', antecedents: 'antecedents', cds: 'cp', interventions: 'interventions', suites: 'consequences', consequence: 'consequences'};
 /* Le découpage d'un primo codage est celui de la référente : on le lit, on ne le modifie jamais, pour que tout le monde catégorise
    les mêmes éléments (Arthur, 09/10/2026 : plus d'exception). Un épisode qu'elle n'a pas rangé se catégorise sur ses cases de
    formulaire, pareil pour chaque codeur et dans le fichier socle : le comparateur n'a donc jamais de découpage à arbitrer.
@@ -7316,8 +7377,8 @@ function renderDecouperRecap(el, evt) {
     '<p class="analyse-note">' + (sq.termine ? '' : '<i>Rangement pas encore terminé.</i> ') + 'Cliquez un passage pour le retrouver dans la liste.</p>' +
     '<div class="seq-frise rappel">' +
       noeud('Contexte', 'var(--vol-contexte-deep)', caseSeq(evt, sq, 'contexte', noms, {rappel: true, seule: true})) +
-      sq.phases.map((p, i) => noeud('Phase ' + (i + 1), 'var(--slate)', ['antecedents', 'cds', 'interventions'].map(s => caseSeq(evt, sq, 'p' + i + '.' + s, noms, {rappel: true})).join(''))).join('') +
-      noeud('Conséquence', 'var(--vol-consequence-deep)', caseSeq(evt, sq, 'consequence', noms, {rappel: true, seule: true})) +
+      sq.phases.map((p, i) => noeud('Phase ' + (i + 1), 'var(--slate)', ['antecedents', 'cds', 'interventions', 'suites'].map(s => caseSeq(evt, sq, 'p' + i + '.' + s, noms, {rappel: true})).join(''))).join('') +
+      noeud('Conséquence', 'var(--vol-consequence-deep)', caseSeq(evt, sq, 'consequence', noms, {rappel: true, seule: true}) || '<div class="seq-fin-inconnue">On ne sait pas comment ça s\'est terminé</div>') +
     '</div>';
 }
 // Un clic sur un passage de la séquence : on ouvre le bon volet et on montre l'élément dans la liste.
@@ -14963,8 +15024,8 @@ const _CONTROLES = [
       const r = sequenceDepuisAncien(evt, propositionSequence(evt));
       const ancien = [r.repris, r.seq.phases.length, r.seq.phases.map(ph => txt(ph.cds)).join(' / '), txt(r.seq.phases[1].antecedents), txt(r.seq.phases[0].interventions), txt(r.seq.phases[1].interventions)].join(' | ');
       return _bancEgal('proposition | tout est rangé | noms des CD | découpage repris, sans doublon',
-        'Couloir+Nuit courte. | 2 | On lui a demandé de ranger.+Il tournait en rond. | Il a crié. Puis il a tapé le mur. | Préavis de cinq minutes. | Préavis de cinq minutes. | Il a jeté une chaise. | Mise en retrait. | Cinq minutes de plus.+Le repas.' +
-        ' # 100 # CD 3.1.1 ; CD 3.2.1 # true | 2 | Il a crié. / Puis il a tapé le mur. | Préavis de cinq minutes. | Préavis de cinq minutes. | Mise en retrait.',
+        ' | 2 | On lui a demandé de ranger. | Il a crié. Puis il a tapé le mur. | Préavis de cinq minutes. | Préavis de cinq minutes. | Il a jeté une chaise. | Mise en retrait. | ' +
+        ' # 62 # CD 3.1.1 ; CD 3.2.1 # true | 2 | Il a crié. / Puis il a tapé le mur. | Préavis de cinq minutes. | Préavis de cinq minutes. | Mise en retrait.',
         [forme, cov, nomsCd, ancien].join(' # '));
     } finally { state.m2.evenements = sauveEvts; state.m3 = JSON.parse(sauveM3); }
   }},
@@ -15257,8 +15318,8 @@ const _CONTROLES = [
       const sens = sequenceActive(evt).phases[0].interventions.map(c => sensCit(evt, c)).join(',');
       choisirEffetSeq(premier, '');
       const efface = sequenceActive(evt).phases[0].interventions.map(c => sensCit(evt, c)).join(',');
-      return _bancEgal('trois choix, proposés par le formulaire | « d\'après le déclarant » sur deux | seuls la conséquence et le CD n\'en ont pas | rien d\'enregistré avant le premier choix | choix pris en compte | enregistré tel quel | une intervention sans réponse du déclarant se choisit | « pas d\'effet noté » efface',
-        'monte,descend, | 2 | 2 | false | rien,descend, | rien | rien,descend,monte | ,descend,monte',
+      return _bancEgal('trois choix, proposés par le formulaire | « d\'après le déclarant » sur deux | seul le CD n\'en a pas | rien d\'enregistré avant le premier choix | choix pris en compte | enregistré tel quel | une intervention sans réponse du déclarant se choisit | « pas d\'effet noté » efface',
+        'monte,descend, | 2 | 1 | false | rien,descend, | rien | rien,descend,monte | ,descend,monte',
         [valeurs, dAprèsLeDéclarant, ailleurs, enregistreAvant, apres, enregistre, sens, efface].join(' | '));
     } finally {
       persist = vraiPersist; window.confirm = vraiConfirm; state.m2.evenements = sauveEvts; state.m3 = JSON.parse(sauveM3);
@@ -16658,6 +16719,37 @@ const _CONTROLES = [
       if (avantComp === undefined) delete state.comparaison; else state.comparaison = avantComp;
     }
   }},
+  {nom:'Passe 255 : proposition limitée à antécédent, CD, intervention ; l\'intervention précède la phase suivante ; conséquence d\'intervention ; « Rangement terminé » range le reste en « Non retenu »', test: () => {
+    ensureM3();
+    const evts = state.m2.evenements, sauveEvts = evts.slice();
+    const sauve = JSON.stringify(state.m3), garde = window.persist, etat = Object.assign({}, analyseEtat());
+    try {
+      window.persist = () => {};
+      evts.splice(0, evts.length, {id: 'e_banc255', date: '2026-03-02', lieu: 'Salon', etatAvant: 'Fatigué', comportement: 'Crie', obtenu: 'Une douche', antecedents: [{id: 'a1', texte: 'On lui demande de ranger'}], interventions: [{id: 'i1', texte: 'On le douche'}]});
+      state.m3 = JSON.parse(sauve); state.m3.sequences = {}; state.m3.decoupages = {}; state.m3.decoupagesVolets = {};
+      state.m3.categories = {cp: {}, contexte: {}, antecedents: {}, consequences: {}, interventions: {}};
+      analyseEtat().episode = 0; oublierTravailSeq();
+      const evt = evts[0];
+      const propose = placementsSeq(propositionSequence(evt)).map(p => p.slot).join(',');
+      ajouterPhaseSeq();
+      let seq = travailSeq(evt).seq;
+      const suivant = seq.phases[1].antecedents.map(c => c.texte).join(',');
+      selSeq = {champ: 'obtenu', debut: 0, texte: 'Une douche'};
+      placerSelectionSeq('p0.suites', seq.phases[0].interventions[0].id);
+      const cons = extraireItems('consequences').filter(x => !x.vide).map(x => x.texte).join(',');
+      basculerTermineSeq(true);
+      seq = travailSeq(evt).seq;
+      const reste = (seq.ecarte || []).map(c => c.champ).sort().join(',');
+      const contexte = extraireItems('contexte').filter(x => !x.vide).length;
+      basculerTermineSeq(true);
+      return _bancEgal('proposé | antécédent de la phase 2 | conséquence | non retenu | contexte | après réouverture',
+        'antecedents,cds,interventions | On le douche | Une douche | etatAvant,lieu | 0 | 0',
+        [propose, suivant, cons, reste, contexte, (travailSeq(evt).seq.ecarte || []).length].join(' | '));
+    } finally {
+      window.persist = garde; evts.splice(0, evts.length, ...sauveEvts); state.m3 = JSON.parse(sauve);
+      Object.assign(analyseEtat(), etat); oublierTravailSeq();
+    }
+  }},
   {nom:'Export pour le bilan (passe 250) : un vrai .docx, le déclaratif en entier, les graphiques en images, un XML que Word sur téléphone accepte', test: () => {
     const evts = state.m2.evenements, sauve = evts.slice();
     const long = 'Début. ' + 'Une phrase du déclarant qui ne doit pas être coupée. '.repeat(6) + 'FIN.';
@@ -17702,7 +17794,7 @@ function extraireItems(sousId) {
     if (!elements.length && sousId === 'cp' && structureCD(evt).mode === 'aucun') {
       items.push(Object.assign({id: `e${evt.id}_aucun`, texte: 'Aucun CD retenu dans cet épisode', tag: 'aucun-cd', vide: true}, quand));
     } else if (!elements.some(el => el.tag !== 'plus-tot')) {
-      items.push(Object.assign({id: `e${evt.id}_vide`, texte: 'Non renseigné', tag: 'non-renseigne', vide: true}, quand));
+      items.push(Object.assign({id: `e${evt.id}_vide`, texte: sousId === 'consequences' ? 'On ne sait pas comment ça s\'est terminé' : 'Non renseigné', tag: 'non-renseigne', vide: true}, quand));
     }
   });
   return items;
@@ -18065,7 +18157,7 @@ function unitesVoletEnElements(sousId, evt, dv) {
 // Les identifiants des éléments qui viennent d'une intervention : un seul sans découpage (son rang), plusieurs sinon.
 function idsElementsIntervention(evt, iv, k) {
   const dv = decoupageVolet('interventions', evt.id);
-  if (!(dv && (dv.unites || []).length)) return ['e' + evt.id + '_' + k];
+  if (!(dv && ((dv.unites || []).length || dv.retire))) return ['e' + evt.id + '_' + k];
   return dv.unites.filter(u => objDeChamp(evt, u.champ) === iv).map(u => 'e' + evt.id + '_x' + u.id);
 }
 // « Contexte 3.1 », « Antécédent 3.2 »… : le rang du passage dans le volet de l'épisode (3e dans l'ordre chronologique).
@@ -18075,7 +18167,7 @@ function etiquettesVolets() {
     if (!evt || !evt.id) return;
     ['contexte', 'antecedents', 'consequences', 'interventions'].forEach(v => {
       const dv = decoupageVolet(v, evt.id);
-      if (dv) (dv.unites || []).forEach((u, k) => { lab['e' + evt.id + '_x' + u.id] = nomElementVolet(v) + ' ' + (idx + 1) + '.' + (k + 1); });
+      if (dv) (dv.unites || []).forEach((u, k) => { lab['e' + evt.id + '_x' + u.id] = (u.suite ? 'Conséquence d\'intervention' : nomElementVolet(v)) + ' ' + (idx + 1) + '.' + (k + 1); });
     });
   });
   return Object.assign(lab, etiquettesSequence());
@@ -21673,7 +21765,7 @@ function corpsModeEmploiGeneral() {
     dansBaf('Analyser — quatre panneaux qui glissent comme un carrousel : Déclaratif brut · Découper · Catégoriser · Interpréter') +
     texte("Le déclarant raconte une scène comme il peut, souvent un peu partout ; c'est l'analyste qui y repère le ou les comportements-défis et qui range le reste. Analyser se fait un épisode à la fois, sur quatre panneaux, et on voit toujours l'étape d'avant pour faire la suivante.") +
     puce('Le déclaratif brut, ', "en lecture seule : ce que le déclarant a écrit, tel quel. On n'y touche jamais.") +
-    puce('Découper : ', "on sélectionne un passage du déclaratif, et une barre sombre, juste sous le passage, propose où le ranger dans la séquence de l'épisode (touches 1 à 6) — le contexte, puis une ou plusieurs phases (un antécédent, un CD, une intervention), puis la conséquence. Chaque passage est une citation exacte : un même passage peut être rangé à deux endroits (l'intervention d'une phase est souvent l'antécédent de la suivante), et ce qui n'entre nulle part se met dans « Non retenu ». Un anneau, dans la barre d'épisode, dit quelle part du texte est rangée. La BAF propose un premier rangement à partir des cases du formulaire : corrigez-le librement. Sur chaque intervention, notez ce qu'elle a fait à la tension : elle l'a fait monter, n'a rien changé, ou l'a fait redescendre.") +
+    puce('Découper : ', "on sélectionne un passage du déclaratif, et une barre sombre, juste sous le passage, propose où le ranger dans la séquence de l'épisode (touches 1 à 6) — le contexte, puis une ou plusieurs phases (un antécédent, un CD, une intervention), puis la conséquence. Chaque passage est une citation exacte : un même passage peut être rangé à deux endroits (l'intervention d'une phase est souvent l'antécédent de la suivante), et une intervention rangée avant une autre phase devient aussi son antécédent. Sous chaque intervention, « Conséquence de l'intervention » reçoit ce qu'elle a apporté ou évité à la personne. « Rangement terminé » envoie le reste du texte en « Non retenu », où on peut le relire. Un anneau, dans la barre d'épisode, dit quelle part du texte est rangée. La BAF propose un premier rangement à partir des cases « Juste avant », « Ce qui s'est passé » et « Intervention » : corrigez-le librement. Sur chaque intervention, notez ce qu'elle a fait à la tension : elle l'a fait monter, n'a rien changé, ou l'a fait redescendre.") +
     puce('Catégoriser : ', "on regroupe ce qui se ressemble, volet par volet — comportement, contexte, antécédent, conséquence, intervention —, en créant librement ses catégories. Catégoriser, c'est déjà mesurer : c'est ce geste qui transforme un texte en une donnée qui sera comptée.") +
     puce('Interpréter : ', "chercher ce qui se répète, voir plus bas.") +
     texte("Les notes d'analyse s'ouvrent avec le bouton 💬 de la barre d'épisode : un tiroir, avec un onglet pour l'épisode, son rangement, le volet et l'interprétation. On s'y pose des questions, on note ce qu'il faudra creuser. Ces notes font partie du fichier socle ; elles ne partent pas dans un codage vierge, puisque ce sont celles de chacun.") +
@@ -24878,6 +24970,16 @@ function svgActiviteCode() {
 const NOTES_VERSION = [
   {
     date: '2026-12-10',
+    version: 'v2026.12.10-5',
+    titre: "Découper : on ne catégorise que ce qu'on a découpé",
+    corps: `
+<p><b>La proposition de la BAF se limite aux cases claires</b> (Arthur et Émilie) : « Juste avant », « Ce qui s'est passé » et « Intervention ». Plus rien pour qui, où, l'état, la nuit, la fin ni le commentaire : à vous de découper. Les rangements déjà enregistrés ne changent pas.</p>
+<p><b>Une intervention suivie d'une autre phase devient aussi son antécédent.</b> <b>Sous chaque intervention</b>, « Conséquence de l'intervention » reçoit ce qu'elle a apporté ou évité à la personne ; dans Catégoriser, ces passages sont dans les Conséquences, avec leur nom.</p>
+<p><b>« Rangement terminé »</b> (en haut, et en bas de la frise) envoie le texte restant en « Non retenu », qu'on peut surligner dans le déclaratif ; pour cet épisode, Catégoriser ne montre alors plus que vos découpages. « Rouvrir » revient en arrière. Sans rien dans la Conséquence, la BAF écrit « On ne sait pas comment ça s'est terminé ».</p>
+`
+  },
+  {
+    date: '2026-12-10',
     version: 'v2026.12.10-4',
     titre: "Typologie commune : on la range à la main",
     corps: `
@@ -27225,7 +27327,7 @@ const REPERES = [
            <p class="repere-renvoi">Mode d'emploi, partie 2 — Le double codage.</p>`},
       {q: "Comment ranger ce que le déclarant a écrit ?",
        r: `<p>Le déclarant raconte comme il peut, souvent un peu partout. Dans Analyser, <b>Découper</b> range son texte dans la séquence de l'épisode : le <b>contexte</b>, puis une ou plusieurs <b>phases</b> (un antécédent, un CD, une intervention), puis la <b>conséquence</b>. À gauche, le déclaratif brut, qu'on ne touche jamais ; on y sélectionne un passage, et une barre sombre propose où le ranger (touches 1 à 6).</p>
-           <p>Chaque passage est une <b>citation exacte</b> : le déclaratif n'est jamais réécrit. Un même passage peut être rangé à deux endroits (l'intervention d'une phase est souvent l'antécédent de la suivante), et ce qui n'entre nulle part se met dans « Non retenu » : un anneau, dans la barre d'épisode, dit quelle part du texte est rangée. La BAF propose un premier rangement à partir des cases du formulaire ; on le corrige librement.</p>
+           <p>Chaque passage est une <b>citation exacte</b> : le déclaratif n'est jamais réécrit. Un même passage peut être rangé à deux endroits (l'intervention d'une phase est souvent l'antécédent de la suivante), Sous chaque intervention, « Conséquence de l'intervention » reçoit ce qu'elle a apporté ou évité à la personne. « Rangement terminé » envoie le texte resté en dehors en « Non retenu », et Catégoriser ne montre plus que ce qui a été découpé : un anneau, dans la barre d'épisode, dit quelle part du texte est rangée. La BAF propose un premier rangement à partir des cases « Juste avant », « Ce qui s'est passé » et « Intervention » ; on le corrige librement.</p>
            <p>Sur chaque <b>intervention</b> rangée, un petit choix dit ce qu'elle a fait à la tension : <i>fait monter</i>, <i>ne change rien</i> ou <i>fait redescendre</i>. Si le déclarant l'a indiqué dans le formulaire, c'est repris (« d'après le déclarant ») et on le confirme ou on le corrige. La BAF ne retient que ce sens : il alimente les statistiques d'Interpréter et les exemples du vase.</p>
            <p class="repere-renvoi">Mode d'emploi, partie 2 — Analyser : ranger, catégoriser, interpréter.</p>`},
       {q: "Que fait l'étape « Interpréter » ?",
