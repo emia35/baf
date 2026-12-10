@@ -3474,6 +3474,10 @@ body.vue-analyser main{padding-bottom:0;}
 .seq-suite{margin:6px 0 0;padding:5px 0 0 10px;border-top:1px dashed var(--line);}
 .seq-suite-nom{display:block;font-size:11px;font-weight:600;color:var(--vol-consequence-deep);}
 .seq-fin-inconnue{font-style:italic;color:var(--ink-faint);font-size:12.5px;}
+.non-classe{margin:14px 0;padding:12px 14px;border-radius:12px;background:var(--surface);font-size:13px;}
+.non-classe ul{margin:6px 0;padding-left:18px;}
+.m3-cat-nsp{border:1px dashed var(--line);background:transparent;}
+.m3-cat-nsp .m3-cat-header b{flex:1;color:var(--ink-soft);}
 .seq-terminer{display:flex;justify-content:flex-end;margin:14px 0 4px;}
 .seq-m-ecarte{background:rgba(140,132,117,.16);text-decoration:line-through;text-decoration-color:rgba(140,132,117,.5);}
 .seq-m-double{box-shadow:inset 0 -2.5px 0 var(--ink-faint);}
@@ -11233,7 +11237,7 @@ function histogrammeVolet(sous) {
   items.forEach(it => { parId[it.id] = it; });
 
   const lignes = [];
-  catsRacines(sous.id).forEach(catId => {
+  catsRacines(sous.id).sort((a, b) => (a === NSP) - (b === NSP)).forEach(catId => {
     [catId].concat(catsEnfants(sous.id, catId)).forEach((id, rang) => {
       const cat = cats[id];
       if (!cat) return;
@@ -11552,7 +11556,7 @@ function renderSyntheseLecture() {
   evts.forEach(e => { const j = jourSemaine(e); if (j >= 0) jours[j]++; });
   const jTop = jours.indexOf(Math.max.apply(null, jours));
   const listeCats = (l, k, lien) => l.slice(0, k).map(c => emSynth(guillemetsSynth(c.nom)) + ' (' + c.n + ')').join(lien);
-  const stG = statsGradation(evts, state.m3.categories);
+  const stG = statsGradation(evts, sansNsp(state.m3.categories));
   const monte = Object.values(stG.effets).filter(e => e.n >= 3 && e.nAug > 0).sort((a, b) => (b.nAug / b.n) - (a.nAug / a.n) || b.n - a.n)[0];
   // L'essentiel
   pose('synth-phrase-essentiel', !n ? 'Aucun épisode pour l\'instant : la synthèse se remplira avec le recueil.'
@@ -11658,7 +11662,7 @@ function rapprochementsSynthese() {
     if (nSans >= SUGG_MIN_OCCURRENCES) ajouter('xv', x, '', v.haut, v.n, v.haut / v.n, (nHaut - v.haut) / nSans, v.eps);
   });
   // 3. L'effet des interventions sur la tension, à côté de celui de l'ensemble des interventions.
-  const stG = statsGradation(evts, state.m3.categories);
+  const stG = statsGradation(evts, sansNsp(state.m3.categories));
   if (stG.nEffet) Object.values(stG.effets).forEach(e => {
     ajouter('ivm', e.nom, '', e.nAug, e.n, e.nAug / e.n, stG.nAug / stG.nEffet, e.epsAug);
     ajouter('ivd', e.nom, '', e.nDesc, e.n, e.nDesc / e.n, stG.nDesc / stG.nEffet, e.epsDesc);
@@ -11891,7 +11895,7 @@ function renderDetailCroisements(r) {
     ? '<p class="discret">Antécédent, comportement et conséquence catégorisés ensemble dans une même séquence, ce nombre de fois, sur ' + r.unites.length + ' séquences. Un décompte, pas une hypothèse.</p>' +
       l.map(t => '<div class="synth-ligne">' + tagSynth(t.a, 'antecedent') + ' → ' + tagSynth(t.b, 'comportement') + ' → ' + tagSynth(t.c, 'consequence') + ' <span class="discret">' + t.n + ' fois</span></div>').join('')
     : '<p class="discret">Aucune séquence complète ne revient encore deux fois.</p>');
-  const lec = lecturesContexte(statsContexte(state.m2.evenements || [], state.m3.categories));
+  const lec = lecturesContexte(statsContexte(state.m2.evenements || [], sansNsp(state.m3.categories)));
   poserSynth('synth-modulations', lec.modulations.length
     ? '<p class="discret">Après le même antécédent, la part d\'un comportement quand ce contexte est noté, et quand il ne l\'est pas.</p>' +
       lec.modulations.slice(0, 8).map(m => '<div class="synth-ligne">Après ' + tagSynth(m.a, 'antecedent') + ' → ' + tagSynth(m.b, 'comportement') + ', quand ' + tagSynth(m.x, 'contexte') + ' est noté : <b>' + pctSynth(m.avec) + ' %</b> ' +
@@ -12206,7 +12210,7 @@ function renderIndice() {
   };
   const scoreIcon = s => s === 1 ? '✅' : s === 0.5 ? '⚠️' : '❌';
 
-  detailEl.innerHTML =
+  detailEl.innerHTML = htmlNonClasse(state.m3, state.m2.evenements || []) +
     '<div class="legende-volets" style="margin-bottom:12px;">' +
       '<span class="lv-titre">Lecture</span>' +
       '<span class="lv-item" title="Critère satisfait">✅ satisfait</span>' +
@@ -12250,7 +12254,7 @@ function catsDeEvt(sousId, evtId) {
     const match = items.some(itemId => itemId.startsWith(`e${evtId}_`));
     // Une sous-catégorie est nommée par son chemin complet ("Taper › Contre un
     // pair") : c'est la distinction fine qui a de la valeur dans les croisements.
-    if (match && cat.nom) result.push(cheminCat(sousId, catId));
+    if (match && cat.nom && catId !== NSP) result.push(cheminCat(sousId, catId));
   });
   return result;
 }
@@ -12265,7 +12269,7 @@ function catsDeEvt(sousId, evtId) {
    la suite, rien ne change : une séquence = un épisode. */
 function unitesABC() {
   ensureM3();
-  const cats = state.m3.categories || {};
+  const cats = sansNsp(state.m3.categories);
   const noms = (volet, ids) => {
     const c = cats[volet] || {}, out = [];
     ids.forEach(id => catsDeItemDans(c, id).forEach(cid => {
@@ -16750,6 +16754,29 @@ const _CONTROLES = [
       Object.assign(analyseEtat(), etat); oublierTravailSeq();
     }
   }},
+  {nom:'Passe 256 : « Ne sait pas » est exclusif, ne compte pas dans les calculs, se relie tout seul à la mise en commun, et se décompte à part', test: () => {
+    ensureM3();
+    const sauve = JSON.stringify(state.m3), avantComp = state.comparaison, garde = window.persist;
+    try {
+      window.persist = () => {};
+      state.m3.categories = {cp: {k1: {nom: 'Cris', items: ['x1', 'x2']}}, contexte: {}, antecedents: {}, consequences: {}, interventions: {}};
+      assurerNsp('cp');
+      rangerDansC('cp', 'x1', 'nsp', false);
+      const exclu = state.m3.categories.cp.k1.items.join(',') + '/' + state.m3.categories.cp.nsp.items.join(',');
+      const calcul = Object.keys(sansNsp(state.m3.categories).cp).join(',');
+      state.comparaison = {A: {nom: 'A', categories: {cp: {nsp: {nom: 'Ne sait pas', items: ['x1']}}}}};
+      const lien = versC('cp', 'A', 'nsp').join(',') + '/' + categoriesNonReprises('cp').length;
+      const ind = indicateursNonClasse(state.m3, []);
+      supprimerCat('cp', 'nsp');
+      state.m3.categories.cp.k9 = {nom: 'Non renseigné', items: ['x3']};
+      verserDansNsp('cp', 'k9', true);
+      return _bancEgal('exclusif | calculs | mise en commun | décompte | non supprimable | versée à la demande', 'x2/x1 | k1 | nsp/0 | 1/2 | true | x1,x3/false',
+        [exclu, calcul, lien, ind.nsp + '/' + ind.classes, !!state.m3.categories.cp.nsp, state.m3.categories.cp.nsp.items.join(',') + '/' + !!state.m3.categories.cp.k9].join(' | '));
+    } finally {
+      window.persist = garde; state.m3 = JSON.parse(sauve);
+      if (avantComp === undefined) delete state.comparaison; else state.comparaison = avantComp;
+    }
+  }},
   {nom:'Export pour le bilan (passe 250) : un vrai .docx, le déclaratif en entier, les graphiques en images, un XML que Word sur téléphone accepte', test: () => {
     const evts = state.m2.evenements, sauve = evts.slice();
     const long = 'Début. ' + 'Une phrase du déclarant qui ne doit pas être coupée. '.repeat(6) + 'FIN.';
@@ -17480,6 +17507,80 @@ function migrerSeparationContexte() {
   state.m3._contexteSepare = true;
 }
 
+/* « Ne sait pas » (passe 256) : une catégorie fixe, la même dans tous les volets, pour dire « on a regardé, on ne peut pas
+   classer » — à ne pas confondre avec un élément pas encore classé. Elle ne s'écrit dans le fichier que lorsqu'on s'en sert,
+   et elle ne compte jamais comme un résultat dans Interpréter ni dans la synthèse. */
+const NSP = 'nsp';
+function assurerNsp(sousId) {
+  ensureM3();
+  const cats = state.m3.categories[sousId] || (state.m3.categories[sousId] = {});
+  if (!cats[NSP]) cats[NSP] = {nom: 'Ne sait pas', color: '#8C8475', items: [], fixe: true};
+  return cats[NSP];
+}
+// Ranger dans « Ne sait pas » retire des autres catégories, et inversement.
+function exclusiviteNsp(cats, itemId, catId) {
+  Object.keys(cats).forEach(id => {
+    if (id !== catId && (id === NSP || catId === NSP)) cats[id].items = (cats[id].items || []).filter(i => i !== itemId);
+  });
+}
+// Les catégories faites à la main avant qu'elle existe : on propose de les y verser, jamais sans le demander.
+function catsAVerserDansNsp(sousId) {
+  const cats = (state.m3.categories || {})[sousId] || {};
+  return Object.keys(cats).filter(id => id !== NSP && !cats[id].ref && ['ne sait pas', 'non renseigne', 'je ne sais pas'].indexOf(String(cats[id].nom || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()) !== -1 &&
+    !Object.keys(cats).some(k => cats[k].parent === id));
+}
+function verserDansNsp(sousId, catId, sansDemande) {
+  const cats = (state.m3.categories || {})[sousId] || {}, c = cats[catId];
+  if (!c || catsAVerserDansNsp(sousId).indexOf(catId) === -1) return false;
+  const n = (c.items || []).length;
+  if (!sansDemande && !confirm('Verser « ' + c.nom + ' » (' + n + ' élément' + (n > 1 ? 's' : '') + ') dans « Ne sait pas » ?\n\nLa catégorie « ' + c.nom + ' » disparaît ; ses éléments passent dans « Ne sait pas ».')) return false;
+  const nsp = assurerNsp(sousId);
+  (c.items || []).forEach(i => { if (nsp.items.indexOf(i) === -1) nsp.items.push(i); exclusiviteNsp(cats, i, NSP); });
+  if (c.sources) nsp.sources = (nsp.sources || []).concat(c.sources);
+  delete cats[catId];
+  persist();
+  if (!sansDemande) { renderM3Sous(sousId); renderM3Tabs(); }
+  return true;
+}
+// Les catégories sans « Ne sait pas » : ce que lisent les calculs.
+function sansNsp(categories) {
+  const out = {};
+  Object.keys(categories || {}).forEach(v => { out[v] = Object.assign({}, categories[v]); delete out[v][NSP]; });
+  return out;
+}
+/* Ce que l'analyse n'a pas pu classer : montré à côté de la qualité du recueil et dans l'ICAF, sans jamais noter à la place de personne. */
+function indicateursNonClasse(m3, evts) {
+  m3 = m3 || {};
+  let nsp = 0, classes = 0;
+  Object.values(m3.categories || {}).forEach(cats => {
+    const tous = new Set();
+    Object.keys(cats || {}).forEach(id => (cats[id].items || []).forEach(i => tous.add(i)));
+    classes += tous.size;
+    nsp += ((cats && cats[NSP] && cats[NSP].items) || []).length;
+  });
+  let ranges = 0, total = 0, nonRange = 0, nonRetenu = 0, finInconnue = 0;
+  (evts || []).forEach(evt => {
+    const seq = evt && (m3.sequences || {})[evt.id];
+    if (!seq) return;
+    ranges++;
+    const tout = couvertureSequence(evt, seq), utile = couvertureSequence(evt, Object.assign({}, seq, {ecarte: []}));
+    total += tout.total;
+    nonRange += tout.total - tout.couvert;
+    nonRetenu += tout.couvert - utile.couvert;
+    if (seq.termine && !seq.consequence.length && !seq.phases.some(p => (p.suites || []).length)) finInconnue++;
+  });
+  const pct = n => total ? Math.round(n / total * 100) : 0;
+  return {nsp, classes, ranges, nonRange: pct(nonRange), nonRetenu: pct(nonRetenu), finInconnue};
+}
+function htmlNonClasse(m3, evts) {
+  const x = indicateursNonClasse(m3, evts);
+  if (!x.classes && !x.ranges) return '';
+  return '<div class="non-classe"><b>Ce que l\'analyse n\'a pas pu classer</b><ul>' +
+    '<li>« Ne sait pas » : ' + x.nsp + ' élément' + (x.nsp > 1 ? 's' : '') + ' sur ' + x.classes + ' classé' + (x.classes > 1 ? 's' : '') + '</li>' +
+    (x.ranges ? '<li>Texte du déclaratif non retenu : ' + x.nonRetenu + ' % ; pas encore rangé : ' + x.nonRange + ' % (' + x.ranges + ' épisode' + (x.ranges > 1 ? 's' : '') + ' découpé' + (x.ranges > 1 ? 's' : '') + ')</li>' +
+      '<li>Fin inconnue : ' + x.finInconnue + ' épisode' + (x.finInconnue > 1 ? 's' : '') + ' terminé' + (x.finInconnue > 1 ? 's' : '') + ' sans conséquence</li>' : '') +
+    '</ul><p class="discret">À prendre en compte quand vous jugez la qualité du recueil : aucun score n\'en tient compte tout seul.</p></div>';
+}
 function ensureM3() {
   if (!state.m3.categories) {
     state.m3.categories = {cp:{},contexte:{},antecedents:{},declencheurs:{},consequences:{},interventions:{}};
@@ -18313,10 +18414,11 @@ function renderM3Sous(sousId) {
   const sugEl = document.getElementById('m3-cats-suggestions');
   if (sugEl) sugEl.innerHTML = blocSuggestionsCats(sousId);
   const catsEl = document.getElementById('m3-cats-list');
-  const racines = catsRacines(sousId);
+  const racines = catsRacines(sousId).filter(id => id !== NSP);
   const etiqPuces = sousId === 'cp' ? etiquettesCD() : estVoletDecoupable(sousId) ? etiquettesVolets() : {};
 
-  if (Object.keys(cats).length === 0) {
+  const nbCats = Object.keys(cats).filter(id => id !== NSP).length;
+  if (nbCats === 0) {
     catsEl.innerHTML = `<div class="event-empty">Aucune catégorie créée. Cliquez sur "Ajouter une catégorie" pour commencer.</div>`;
   } else {
     const blocCat = (catId, idx, estEnfant) => {
@@ -18357,14 +18459,20 @@ function renderM3Sous(sousId) {
       </div>`;
     };
     // Les « emplacements » entre les cartes servent à glisser ; inutiles s'il n'y a qu'une catégorie.
-    const plusieurs = Object.keys(cats).length > 1;
+    const plusieurs = nbCats > 1;
     catsEl.innerHTML = racines.map((catId, idx) => (plusieurs ? slotCat(null, catId) : '') + blocCat(catId, idx, false)).join('') + (plusieurs ? slotCat(null, null) : '');
   }
+  // « Ne sait pas », toujours en dernier, la même dans tous les volets.
+  const nspItems = ((cats[NSP] || {}).items || []).map(i => items.find(it => it.id === i)).filter(Boolean);
+  catsEl.insertAdjacentHTML('beforeend', '<div class="m3-cat m3-cat-nsp" id="mcat-nsp"><div class="m3-cat-header"><span class="m3-cat-color" style="background:#8C8475" aria-hidden="true"></span><b>Ne sait pas</b><span class="m3-cat-count">' + nspItems.length + ' élément' + (nspItems.length > 1 ? 's' : '') + '</span></div>' +
+    '<div class="m3-cat-items">' + (nspItems.length ? nspItems.map(it => '<span class="m3-cat-item-chip" onclick="allerVersItem(\'' + it.id + '\')" style="cursor:pointer;"><b class="m3-puce-ref">' + (etiqPuces[it.id] || 'Épisode ' + (it.evtIdx + 1)) + '</b> <span class="m3-puce-texte">' + esc(it.texte) + '</span><button onclick="retirerDeUneCat(\'' + sousId + '\',\'' + it.id + '\',\'nsp\',event)" title="Retirer">×</button></span>').join('')
+      : '<div class="m3-cat-empty">Quand on a regardé et qu\'on ne peut pas classer.</div>') +
+    catsAVerserDansNsp(sousId).map(id => '<button type="button" class="bt-lien" onclick="verserDansNsp(\'' + sousId + '\',\'' + id + '\')">⤵ Y verser votre catégorie « ' + esc(cats[id].nom) + ' » (' + (cats[id].items || []).length + ')</button>').join('') + '</div></div>');
   // Un seul bouton (Arthur, 02/10/2026) : « Tout replier » tant qu'une catégorie est dépliée.
   const plierEl = document.getElementById('m3-cats-plier');
   if (plierEl) {
-    const uneDepliee = Object.values(cats).some(c => !c.replie);
-    plierEl.innerHTML = Object.keys(cats).length > 1
+    const uneDepliee = Object.keys(cats).some(id => id !== NSP && !cats[id].replie);
+    plierEl.innerHTML = nbCats > 1
       ? '<button type="button" onclick="replierToutesCats(\'' + sousId + '\', ' + uneDepliee + ')">' + (uneDepliee ? 'Tout replier' : 'Tout déplier') + '</button>'
       : '';
   }
@@ -18426,6 +18534,7 @@ function motifRefusDeplacement(sousId, catId, parentId) {
   const cats = state.m3.categories[sousId] || {};
   const cat = cats[catId];
   if (!cat) return 'Catégorie introuvable.';
+  if (catId === NSP || parentId === NSP) return '« Ne sait pas » reste à part.';
   if (!parentId) return '';
   if (parentId === catId) return 'Une catégorie ne peut pas se ranger dans elle-même.';
   const parent = cats[parentId];
@@ -18566,7 +18675,7 @@ function ajouterSousCategorie(sousId, parentId) {
   ensureM3();
   const cats = state.m3.categories[sousId];
   const parent = cats[parentId];
-  if (!parent) return;
+  if (!parent || parentId === NSP) return;
   const idx = Object.keys(cats).length;
   const catId = 'cat_' + Date.now() + '_' + Math.random().toString(36).slice(2,5);
   cats[catId] = {nom: 'Sous-catégorie', color: parent.color || catColorFor(idx), items: [], parent: parentId};
@@ -18589,7 +18698,7 @@ let popupItemId = null;
 
 function assignPopupContent(sousId, itemId) {
   const cats = state.m3.categories[sousId] || {};
-  const catKeys = Object.keys(cats);
+  const catKeys = Object.keys(cats).filter(id => id !== NSP);
   const activeCatIds = catDunItem(sousId, itemId);
   const items = extraireItems(sousId);
   const item = items.find(it => it.id === itemId);
@@ -18602,7 +18711,7 @@ function assignPopupContent(sousId, itemId) {
     <div class="m3-assign-list">
     ${catKeys.length === 0
       ? `<div style="font-size:12.5px;color:var(--ink-soft);font-style:italic;margin-bottom:8px;">Créez d\'abord une catégorie.</div>`
-      : catsRacines(sousId).filter(id => !cats[id].ref).map(catId => {
+      : catsRacines(sousId).filter(id => !cats[id].ref && id !== NSP).map(catId => {
           const ligne = (id, estEnfant) => {
             const cat = cats[id];
             if (!cat) return '';
@@ -18616,6 +18725,9 @@ function assignPopupContent(sousId, itemId) {
           return ligne(catId, false) + catsEnfants(sousId, catId).filter(e => !cats[e].ref).map(e => ligne(e, true)).join('');
         }).join('')
     }
+    <button class="m3-assign-opt" style="${activeCatIds.includes(NSP)?'background:var(--ocre-pale);color:var(--ocre-deep);':''}border-top:1px dashed var(--line);" onclick="assignerItem('${sousId}','${itemId}','nsp')">
+      <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#8C8475;margin-right:6px;vertical-align:middle;"></span>Ne sait pas${activeCatIds.includes(NSP)?' ✓':''}
+    </button>
     </div>
     <button class="m3-assign-close" onclick="fermerPopup()">Fermer</button>
   `;
@@ -18773,9 +18885,10 @@ function fermerDetailEvt(evt) {
 function assignerItem(sousId, itemId, catId) {
   ensureM3();
   const cats = state.m3.categories[sousId];
+  if (catId === NSP) assurerNsp(sousId);
   if (!cats[catId].items) cats[catId].items = [];
   const idx = cats[catId].items.indexOf(itemId);
-  if (idx === -1) cats[catId].items.push(itemId);
+  if (idx === -1) { cats[catId].items.push(itemId); exclusiviteNsp(cats, itemId, catId); }
   else cats[catId].items.splice(idx, 1);
   persist();
   renderM3Sous(sousId);
@@ -18923,6 +19036,7 @@ function ajouterCategorie() {
 
 function renommerCat(sousId, catId, nom) {
   ensureM3();
+  if (catId === NSP) return;
   if (state.m3.categories[sousId] && state.m3.categories[sousId][catId]) {
     // Majuscule d'office : une liste de catégories mi-capitalisées se lit mal,
     // et personne n'a envie d'y penser en pleine catégorisation.
@@ -18937,6 +19051,7 @@ function renommerCat(sousId, catId, nom) {
 
 function supprimerCat(sousId, catId) {
   ensureM3();
+  if (catId === NSP) return;
   const enfants = catsEnfants(sousId, catId);
   const message = enfants.length > 0
     ? `Supprimer cette catégorie et ses ${enfants.length} sous-catégorie${enfants.length>1?'s':''} ? Les assignations seront perdues.`
@@ -19206,7 +19321,7 @@ function lecturesContexte(st) {
 
 function phrasesContexte() {
   ensureM3();
-  const lec = lecturesContexte(statsContexte(state.m2.evenements || [], state.m3.categories));
+  const lec = lecturesContexte(statsContexte(state.m2.evenements || [], sansNsp(state.m3.categories)));
   const ch = (t) => '<span class="sp-chiffre">' + t + '</span>';
   const pct = (x) => Math.round(x * 100);
   const out = [];
@@ -19307,7 +19422,7 @@ function termesExploration() {
   M3_SOUS.forEach(s => {
     Object.keys(state.m3.categories[s.id] || {}).forEach(catId => {
       const cat = state.m3.categories[s.id][catId];
-      if (!cat || !(cat.items||[]).length) return;
+      if (!cat || catId === NSP || !(cat.items||[]).length) return;
       termes.push({cle: `cat:${s.id}:${catId}`, groupe: s.label, libelle: cheminCat(s.id, catId)});
     });
   });
@@ -19499,7 +19614,7 @@ function getCatsForSlot(sousM3Id) {
   // Parents et sous-catégories sont proposés côte à côte, les secondes
   // désignées par leur chemin complet pour rester compréhensibles hors contexte.
   const out = [];
-  catsRacines(sousM3Id).forEach(id => {
+  catsRacines(sousM3Id).filter(id => id !== NSP).forEach(id => {
     out.push({id, nom: cats[id].nom, color: cats[id].color || '#1F7A6C'});
     catsEnfants(sousM3Id, id).forEach(e => {
       out.push({id: e, nom: '   ↳ ' + cats[e].nom, color: cats[e].color || '#1F7A6C'});
@@ -19871,7 +19986,7 @@ function svgPaliersComportements(lignes) {
    la gradation, et dans la synthèse sous « Ce que les chiffres montrent ». */
 function partiesStatsGradation() {
   ensureM3();
-  const st = statsGradation(state.m2.evenements || [], state.m3.categories);
+  const st = statsGradation(state.m2.evenements || [], sansNsp(state.m3.categories));
   const ch = (t) => '<span class="sp-chiffre">' + t + '</span>';
   const pct = (x, y) => y > 0 ? Math.round(x / y * 100) : 0;
   const pluriel = (n, mot) => n + ' ' + mot + (n > 1 ? 's' : '');
@@ -23910,7 +24025,7 @@ function categoriesNonReprises(sousId) {
   const out = [];
   ['A', 'B'].forEach(slot => {
     const cats = catsCopie(slot, sousId);
-    Object.keys(cats).forEach(id => { if (cats[id] && cats[id].nom && (cats[id].items || []).length && !versC(sousId, slot, id).length) out.push({slot, id, nom: cats[id].nom}); });
+    Object.keys(cats).forEach(id => { if (id !== NSP && cats[id] && cats[id].nom && (cats[id].items || []).length && !versC(sousId, slot, id).length) out.push({slot, id, nom: cats[id].nom}); });
   });
   return out;
 }
@@ -23962,6 +24077,7 @@ function sourcesCat(cat) { return cat && Array.isArray(cat.sources) ? cat.source
 // Les catégories de C où mène une catégorie de A (ou de B).
 function versC(sousId, slot, idCopie) {
   const cats = (state.m3.categories || {})[sousId] || {};
+  if (idCopie === NSP) return cats[NSP] ? [NSP] : [];
   return Object.keys(cats).filter(id => sourcesCat(cats[id]).some(s => s.slot === slot && s.id === idCopie));
 }
 // Un accord : les catégories de C où mènent à la fois les catégories de l'élément chez A et chez B.
@@ -24011,6 +24127,7 @@ function versCategorieC(slot, sousId, idCopie, cible) {
   const source = catsCopie(slot, sousId)[idCopie];
   if (!source) return null;
   let catId = cible;
+  if (cible === NSP) assurerNsp(sousId);
   if (!cible || cible === '__nouvelle') {
     const mere = source.parent ? versC(sousId, slot, source.parent)[0] : null;
     catId = trouverOuCreerCat(sousId, source.nom, mere && !cats[mere].parent ? mere : null);
@@ -24054,13 +24171,13 @@ function menuVersC(bouton, slot, sousId, idCopie) {
   if (!source) return;
   const liee = versC(sousId, slot, idCopie).length;
   ouvrirMenuCmp(bouton, (liee ? [{v: '__aucune', texte: 'Ne plus relier (aucune catégorie)'}] : [])
-    .concat([{v: '__nouvelle', texte: 'Nouvelle catégorie « ' + source.nom + ' »'}], entreesCategoriesC(sousId)),
+    .concat([{v: '__nouvelle', texte: 'Nouvelle catégorie « ' + source.nom + ' »'}], entreesCategoriesC(sousId, [NSP]), [{v: NSP, texte: 'Ne sait pas', coul: '#8C8475'}]),
     v => cmpVersC(slot, sousId, idCopie, {value: v}));
 }
 function menuRanger(bouton, sousId, itemId) {
   const portees = catsDeItemDans((state.m3.categories || {})[sousId] || {}, itemId);
   ouvrirMenuCmp(bouton, (portees.length ? [{v: '__aucune', texte: 'Aucune catégorie (retirer)'}] : [])
-    .concat(entreesCategoriesC(sousId, portees), [{v: '__nouvelle', texte: 'Nouvelle catégorie…'}]),
+    .concat(entreesCategoriesC(sousId, portees.concat(NSP)), portees.indexOf(NSP) === -1 ? [{v: NSP, texte: 'Ne sait pas', coul: '#8C8475'}] : [], [{v: '__nouvelle', texte: 'Nouvelle catégorie…'}]),
     v => cmpAjouter(sousId, itemId, {value: v}));
 }
 function cmpVersC(slot, sousId, idCopie, champ) {
@@ -24110,6 +24227,7 @@ function rangerDansC(sousId, itemId, catId, aConfirmer) {
   if (!c) return false;
   if (!c.items) c.items = [];
   if (c.items.indexOf(itemId) === -1) c.items.push(itemId);
+  exclusiviteNsp(state.m3.categories[sousId], itemId, catId);
   if (aConfirmer) marquesC(sousId, true)[itemId] = true;
   else delete marquesC(sousId, false)[itemId];
   return true;
@@ -24134,6 +24252,7 @@ function cmpAjouter(sousId, itemId, champ) {
   ensureM3();
   if (!state.m3.categories[sousId]) state.m3.categories[sousId] = {};
   let catId = valeur;
+  if (valeur === NSP) assurerNsp(sousId);
   if (valeur === '__nouvelle') {
     const nom = prompt('Nom de la nouvelle catégorie :');
     if (!nom || !nom.trim()) return;
@@ -24350,7 +24469,8 @@ function renderComparateur() {
     const n = {};
     toutes.forEach(x => x.l.s.forEach(id => { n[id] = (n[id] || 0) + 1; }));
     const ids = Object.keys(catsS);
-    const racines = ids.filter(id => !catsS[id].parent || !catsS[catsS[id].parent]);
+    const racines = ids.filter(id => id !== NSP && (!catsS[id].parent || !catsS[catsS[id].parent]));
+    const nsp = catsS[NSP] ? '<div class="tc-catc m3-cat-nsp"><div class="tc-catc-tete"><span class="tc-pastille" style="background:#8C8475"></span><b>Ne sait pas</b><span class="m3-cat-count">' + (n[NSP] || 0) + '</span></div></div>' : '';
     const bloc = (id, sous) => {
       const c = catsS[id];
       const sources = sourcesCat(c).filter(s => catsCopie(s.slot, sousId)[s.id]).map(s =>
@@ -24374,7 +24494,7 @@ function renderComparateur() {
       '</div>' + (sous ? '' : ids.filter(k => catsS[k].parent === id).map(k => bloc(k, true)).join(''));
     };
     return '<div class="tc-col tc-col-c"><div class="tc-col-tete"><span class="cmp-slot-lettre tc-lettre-c">C</span>La typologie commune</div>' +
-      (racines.length ? racines.map(id => bloc(id, false)).join('') + '<div class="tc-slot" ondragover="cmpSurvol(event)" ondragleave="cmpQuitter(event)" ondrop="cmpDeposer(event,\'\',\'\')"></div>'
+      (racines.length || nsp ? racines.map(id => bloc(id, false)).join('') + nsp + '<div class="tc-slot" ondragover="cmpSurvol(event)" ondragleave="cmpQuitter(event)" ondrop="cmpDeposer(event,\'\',\'\')"></div>'
         : '<p class="discret">Vide pour l\'instant. Reprenez une catégorie de A ou de B (« → C »), ou écrivez-en une.</p>') +
       '<button type="button" class="bt tc-ajout" onclick="cmpNouvelleCatC(' + jsArg(sousId) + ',null)">＋ Nouvelle catégorie</button></div>';
   };
@@ -24460,6 +24580,7 @@ function renderComparateur() {
     return '<details class="tc-alerte"><summary><b>⚠ ' + l.length + ' catégorie' + (l.length > 1 ? 's' : '') + ' de A ou B pas encore dans la typologie commune</b></summary>' +
       l.map(x => '<button type="button" class="tc-source" onclick="montrerCatCopie(' + jsArg(x.slot) + ',' + jsArg(x.id) + ')">' + x.slot + ' · ' + esc(x.nom) + '</button>').join(' ') + '</details>';
   };
+  if (['A', 'B'].some(slot => ((catsCopie(slot, sousId)[NSP] || {}).items || []).length)) assurerNsp(sousId);
   const restes = resteAMettreEnCommun();
   const nRestes = restes.reduce((n, x) => n + x.n, 0);
   const fin = '<div class="cmp-fin"><span class="discret">' + (nRestes ? nRestes + ' élément' + (nRestes > 1 ? 's' : '') + ' encore sans catégorie commune' : '✓ Tout est rangé dans la typologie commune') + '</span>' +
@@ -24968,6 +25089,16 @@ function svgActiviteCode() {
 }
 
 const NOTES_VERSION = [
+  {
+    date: '2026-12-10',
+    version: 'v2026.12.10-6',
+    titre: "« Ne sait pas », la même partout",
+    corps: `
+<p><b>Une catégorie « Ne sait pas » est là dans tous les volets</b> (Arthur et Émilie), dans Catégoriser comme dans la mise en commun : pour dire « on a regardé, on ne peut pas classer », à ne pas confondre avec un élément pas encore classé. On ne peut ni la renommer ni la supprimer. Elle ne compte jamais comme un résultat dans Interpréter, et la synthèse la montre en dernier.</p>
+<p>Si vous aviez créé vous-mêmes une catégorie « Non renseigné » ou « Ne sait pas », la BAF propose de <b>l'y verser d'un clic</b>.</p>
+<p><b>« Ce que l'analyse n'a pas pu classer »</b> s'affiche dans l'indice de confiance du recueil et dans l'ICAF : les « Ne sait pas », le texte non retenu ou pas encore rangé, les fins inconnues. Aucun score n'en tient compte tout seul.</p>
+`
+  },
   {
     date: '2026-12-10',
     version: 'v2026.12.10-5',
@@ -28183,6 +28314,8 @@ function renderMain(viewName){
   } else {
     el.appendChild(mkCotation());
   }
+  const bloc = S.baf && [...el.querySelectorAll('.dim-block')].find(b => b.textContent.indexOf('déclarants différents') !== -1);
+  if (bloc) bloc.insertAdjacentHTML('beforeend', htmlNonClasse(S.baf.m3, (S.baf.m2 || {}).evenements || []));
   bindTooltips();
 }
 
