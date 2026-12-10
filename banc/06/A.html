@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A · Efficacité en barres empilées</title><style>
+:root{--ink:#2C2416;--slate:#3D4F6B;--paper:#F5F0E8;--card:#FDFAF4;--soft:#6B6152;--line:#D9D0C0;--line2:#E8E2D6;
+--sauge:#9AB5A8;--sauge-d:#567165;--sauge-p:#E4EDEA;--ocre-p:#F5E8C8;--ocre-d:#82692D;--prune:#8B5E6B;--prune-p:#EFE0E4;--rose-p:#F8E8E0;--rose-d:#A8503A;}
+*{box-sizing:border-box}
+body{margin:0;padding:14px;background:var(--paper);color:var(--ink);font:14px/1.45 system-ui,Segoe UI,sans-serif}
+h2{font-size:15px;margin:0 0 4px} p.i{margin:0 0 12px;color:var(--soft);font-size:13px;text-align:justify}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:5px 10px;color:var(--ink)}
+button.on{background:var(--sauge-p);border-color:var(--sauge-d);font-weight:700}
+select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:3px 6px;background:#fff;max-width:100%}
+table{border-collapse:collapse;width:100%} th,td{padding:6px 8px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:middle}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--soft)}
+.pt{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.defil{overflow-x:auto}
+.b{display:flex;align-items:center;gap:8px;margin:3px 0}.b span{width:34%;font-size:13px}.b i{height:15px;border-radius:4px;display:block}.b em{font-style:normal;font-weight:700}.cams{display:flex;flex-wrap:wrap;gap:22px}.cam{width:150px;height:150px;border-radius:50%;margin:8px 0}.leg{font-size:12.5px}.emp{display:flex;height:15px;border-radius:4px;overflow:hidden;min-width:150px}.emp i{display:block}</style></head><body><h2>A · Efficacité en barres empilées</h2><p class="i">La synthèse des interventions (chiffres fictifs). Les boutons fonctionnent. Les deux options diffèrent par la présentation de l’efficacité, en bas.</p><div class="card"><div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px"><span>Lire par <button data-n="1">catégorie</button> <button data-n="2">sous-catégorie</button> <button data-n="3">sous-sous-catégorie</button></span><span>Voir en <button data-f="h">histogramme</button> <button data-f="c">camembert</button></span></div><div id="g"></div></div><div class="card defil" style="margin-top:10px"><b>Efficacité par catégorie d’intervention</b><div id="t"></div></div><script>
+var T=[{n:'Quoi',c:'#8B5E6B',s:[{n:'Toilette',c:'#8B5E6B',e:[2,3,3,3]},{n:'Nettoyage',c:'#C9A84C',e:[4,1,2,0]},
+{n:'Hypostimulation',c:'#567165',s:[{n:'Ne rien faire',c:'#567165',e:[0,2,3,1]},{n:'Vers la chambre',c:'#9AB5A8',e:[0,0,3,0]},{n:'Couverture lestée',c:'#3B7569',e:[1,1,0,0]}]}]},
+{n:'Comment',c:'#3D4F6B',s:[{n:'Gestes',c:'#3D4F6B',e:[1,1,2,1]},{n:'Verbal',c:'#A8503A',e:[3,2,2,0]},{n:'Trop de verbal',c:'#E2562F',e:[2,0,0,0]}]}];
+function somme(x){if(x.e)return x.e.slice();var r=[0,0,0,0];x.s.forEach(function(y){somme(y).forEach(function(v,i){r[i]+=v});});return r;}
+var niv=2,forme='h';
+function liste(){var l=[];T.forEach(function(f){if(niv===1){l.push(f);return;}f.s.forEach(function(x){if(niv===3&&x.s){x.s.forEach(function(y){l.push({n:x.n+' › '+y.n,c:y.c,e:y.e,f:f.n})})}else l.push({n:x.n,c:x.c,s:x.s,e:x.e,f:f.n})})});return l;}
+function tot(e){return e.reduce(function(a,b){return a+b},0)}
+function graphe(l){if(forme==='h'){var m=Math.max.apply(null,l.map(function(x){return tot(somme(x))}));return l.map(function(x){var t=tot(somme(x));return '<div class="b"><span>'+x.n+'</span><i style="width:'+(60*t/m)+'%;background:'+x.c+'"></i><em>'+t+'</em></div>'}).join('');}
+var groupes={};l.forEach(function(x){(groupes[x.f||'Ensemble']=groupes[x.f||'Ensemble']||[]).push(x)});
+return '<div class="cams">'+Object.keys(groupes).map(function(g){var L=groupes[g],S=L.reduce(function(a,x){return a+tot(somme(x))},0),d=0,seg=L.map(function(x){var a=d;d+=100*tot(somme(x))/S;return x.c+' '+a+'% '+d+'%'}).join(',');
+return '<div><b>'+g+'</b><div class="cam" style="background:conic-gradient('+seg+')"></div>'+L.map(function(x){return '<div class="leg"><span class="pt" style="background:'+x.c+'"></span>'+x.n+' · '+tot(somme(x))+' ('+Math.round(100*tot(somme(x))/S)+' %)</div>'}).join('')+'</div>'}).join('')+'</div>';}
+function peindre(){var l=liste();document.getElementById('g').innerHTML=graphe(l);document.getElementById('t').innerHTML=efficacite(l);
+document.querySelectorAll('[data-n]').forEach(function(b){b.classList.toggle('on',+b.dataset.n===niv)});document.querySelectorAll('[data-f]').forEach(function(b){b.classList.toggle('on',b.dataset.f===forme)});}
+document.querySelectorAll('[data-n]').forEach(function(b){b.onclick=function(){niv=+b.dataset.n;peindre()}});
+document.querySelectorAll('[data-f]').forEach(function(b){b.onclick=function(){forme=b.dataset.f;peindre()}});
+
+var COUL=['#E2562F','#C9BFAE','#3B7569','#fff'];
+function efficacite(l){return '<p style="font-size:12px;margin:4px 0"><span class="pt" style="background:#E2562F"></span>monte <span class="pt" style="background:#C9BFAE"></span>rien <span class="pt" style="background:#3B7569"></span>baisse <span class="pt" style="border:1px solid #999"></span>non noté</p><table>'+l.map(function(x){var e=somme(x),t=tot(e);return '<tr><td>'+x.n+'</td><td style="width:55%"><div class="emp" style="border:1px solid var(--line)">'+e.map(function(v,i){return '<i style="width:'+(100*v/t)+'%;background:'+COUL[i]+'" title="'+v+'"></i>'}).join('')+'</div></td><td>'+t+'</td></tr>'}).join('')+'</table>';}
+peindre();</script></body></html>

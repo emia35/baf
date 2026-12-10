@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A · Une colonne « effet » à trois boutons</title><style>
+:root{--ink:#2C2416;--slate:#3D4F6B;--paper:#F5F0E8;--card:#FDFAF4;--soft:#6B6152;--line:#D9D0C0;--line2:#E8E2D6;
+--sauge:#9AB5A8;--sauge-d:#567165;--sauge-p:#E4EDEA;--ocre-p:#F5E8C8;--ocre-d:#82692D;--prune:#8B5E6B;--prune-p:#EFE0E4;--rose-p:#F8E8E0;--rose-d:#A8503A;}
+*{box-sizing:border-box}
+body{margin:0;padding:14px;background:var(--paper);color:var(--ink);font:14px/1.45 system-ui,Segoe UI,sans-serif}
+h2{font-size:15px;margin:0 0 4px} p.i{margin:0 0 12px;color:var(--soft);font-size:13px;text-align:justify}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:5px 10px;color:var(--ink)}
+button.on{background:var(--sauge-p);border-color:var(--sauge-d);font-weight:700}
+select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:3px 6px;background:#fff;max-width:100%}
+table{border-collapse:collapse;width:100%} th,td{padding:6px 8px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:middle}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--soft)}
+.pt{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.defil{overflow-x:auto}
+.tr button{padding:2px 9px;border-radius:0;border-right-width:0} .tr button:first-child{border-radius:8px 0 0 8px} .tr button:last-child{border-radius:0 8px 8px 0;border-right-width:1px} .tr{white-space:nowrap}</style></head><body><h2>A · Une colonne « effet » à trois boutons</h2><p class="i">Le tableau du double codage, volet Interventions. L’effet sur la tension (monte, rien, baisse) vient de Découper ; il se voit et se corrige ici.</p><div class="card defil" id="z"></div><script>var L=[["3", "Répéter la consigne", "monte"], ["3", "Un collègue prend le relais", "monte"], ["4", "Signe « stop » avec les mains", "monte"], ["5", "L’accompagner ailleurs", "baisse"], ["6", "Ne rien dire, montrer la douche", ""], ["7", "Proposer son casque", "baisse"], ["8", "Attendre à côté de lui", "rien"]];var Q=[["Verbal","#C9A84C"],["Relais","#8B5E6B"],["Mise à l’écart","#567165"],["Ne rien faire","#6B6152"]];var K=[0,1,0,2,3,2,3];
+
+var E={monte:['↑','monte','#FBE7E1','#B4401F'],rien:['=','rien','#EDE7D9','#6B6152'],baisse:['↓','baisse','#DDEFEB','#3B7569'],'':['?','non noté','#fff','#6B6152']};
+function sel(i){var s='<select>';Q.forEach(function(c,k){s+='<option'+(k===i?' selected':'')+'>'+c[0]+'</option>'});return s+'</select>';}
+
+var h='<table><tr><th>Épisode</th><th>Intervention</th><th>Effet sur la tension</th><th>Codeur A</th><th>Codeur B</th></tr>';
+L.forEach(function(x,i){h+='<tr><td>'+x[0]+'</td><td>'+x[1]+'</td><td class="tr">';['monte','rien','baisse'].forEach(function(k){h+='<button data-k="'+k+'" class="'+(x[2]===k?'on':'')+'" title="'+E[k][1]+'">'+E[k][0]+' '+E[k][1]+'</button>';});
+h+='</td><td>'+sel(K[i])+'</td><td>'+sel(K[i])+'</td></tr>';});document.getElementById('z').innerHTML=h+'</table>';
+document.querySelectorAll('.tr button').forEach(function(b){b.onclick=function(){var d=b.classList.contains('on');b.parentNode.querySelectorAll('button').forEach(function(c){c.classList.remove('on')});if(!d)b.classList.add('on');};});
+</script></body></html>

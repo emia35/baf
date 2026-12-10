@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A · Trois colonnes : A, commune, B</title><style>
+:root{--ink:#2C2416;--slate:#3D4F6B;--paper:#F5F0E8;--card:#FDFAF4;--soft:#6B6152;--line:#D9D0C0;--line2:#E8E2D6;
+--sauge:#9AB5A8;--sauge-d:#567165;--sauge-p:#E4EDEA;--ocre-p:#F5E8C8;--ocre-d:#82692D;--prune:#8B5E6B;--prune-p:#EFE0E4;--rose-p:#F8E8E0;--rose-d:#A8503A;}
+*{box-sizing:border-box}
+body{margin:0;padding:14px;background:var(--paper);color:var(--ink);font:14px/1.45 system-ui,Segoe UI,sans-serif}
+h2{font-size:15px;margin:0 0 4px} p.i{margin:0 0 12px;color:var(--soft);font-size:13px;text-align:justify}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:5px 10px;color:var(--ink)}
+button.on{background:var(--sauge-p);border-color:var(--sauge-d);font-weight:700}
+select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:3px 6px;background:#fff;max-width:100%}
+table{border-collapse:collapse;width:100%} th,td{padding:6px 8px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:middle}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--soft)}
+.pt{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.defil{overflow-x:auto}
+
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;margin:3px;cursor:grab;font-size:13px;user-select:none}
+.chip b{font-size:10.5px;border-radius:4px;padding:0 4px;background:var(--ocre-p);color:var(--ocre-d)} .chip.cb b{background:var(--prune-p);color:var(--prune)}
+.chip.sel{outline:2px solid var(--slate)}
+.zone{min-height:46px;border:2px dashed var(--line);border-radius:10px;padding:4px;margin-top:6px}
+.zone.sur{border-color:var(--sauge-d);background:var(--sauge-p)}
+.com{margin-bottom:10px} .com .t{display:flex;align-items:center;gap:7px;font-weight:700}
+.poig{cursor:grab;color:var(--soft);font-size:16px;letter-spacing:-2px}
+.com.sous{margin-left:28px}
+.alerte{background:var(--ocre-p);border:1px solid var(--ocre-d);border-radius:9px;padding:7px 11px;margin-bottom:10px;font-weight:600}
+.alerte.ok{background:var(--sauge-p);border-color:var(--sauge-d)}
+.cols{display:grid;grid-template-columns:1fr 1.6fr 1fr;gap:10px;align-items:start} @media(max-width:640px){.cols{grid-template-columns:1fr}}</style></head><body><h2>A · Trois colonnes : A, commune, B</h2><p class="i">Construire la typologie commune. Faites glisser une étiquette (ou cliquez-la puis cliquez sa destination). La poignée ⋮⋮ réordonne les catégories ; la déposer sur un titre en fait une sous-catégorie.</p><div id="al"></div><div class="cols"><div class="card source"><b>Codeur A</b><div id="sa" class="zone"></div></div><div id="com"></div><div class="card source"><b>Codeur B</b><div id="sb" class="zone"></div></div></div><p style="text-align:right"><button id="fin">Terminer la mise en commun</button></p><script>
+var A=['Demande','Attente','Relais','Bruit'],B=['Consigne donnée','Temps vide','Changement d’adulte','Gêne sensorielle'];
+var COM=[['Après une demande','#C9A84C',0],['Temps d’attente','#567165',0],['Passage de relais','#8B5E6B',0],['Élément perturbateur','#A8503A',0]];
+var pris=null;
+function chip(n,qui){var s=document.createElement('span');s.className='chip'+(qui==='B'?' cb':'');s.draggable=true;s.innerHTML='<b>'+qui+'</b>'+n;
+s.ondragstart=function(e){pris=s;e.dataTransfer.setData('text','x');};
+s.onclick=function(e){e.stopPropagation();var d=pris===s;document.querySelectorAll('.chip').forEach(function(c){c.classList.remove('sel')});pris=d?null:s;if(!d)s.classList.add('sel');};return s;}
+function zone(z){z.ondragover=function(e){if(pris){e.preventDefault();z.classList.add('sur');}};z.ondragleave=function(){z.classList.remove('sur')};
+z.ondrop=function(e){e.preventDefault();poser(z)};z.onclick=function(){if(pris)poser(z)};}
+function poser(z){z.classList.remove('sur');if(!pris)return;pris.classList.remove('sel');z.appendChild(pris);pris=null;compter();}
+function compter(){var n=document.querySelectorAll('.source .chip').length,a=document.getElementById('al');
+a.className='alerte'+(n?'':' ok');a.textContent=n?n+' catégorie'+(n>1?'s':'')+' de A ou B pas encore dans la typologie commune':'✓ Tout est classé : on peut terminer la mise en commun.';
+document.getElementById('fin').disabled=!!n;}
+var boite=null;
+function communes(){var c=document.getElementById('com');COM.forEach(function(x){var d=document.createElement('div');d.className='card com';
+d.innerHTML='<div class="t"><span class="poig" draggable="true" title="Faire glisser pour réordonner ; glisser sur le titre d’une autre pour en faire une sous-catégorie">⋮⋮</span><input type="color" value="'+x[1]+'" title="Couleur" style="width:26px;height:22px;border:0;padding:0;background:none">'+x[0]+'</div><div class="zone"></div>';
+zone(d.querySelector('.zone'));
+d.querySelector('.poig').ondragstart=function(e){boite=d;pris=null;e.dataTransfer.setData('text','b');};
+d.ondragover=function(e){if(boite&&boite!==d)e.preventDefault();};
+d.ondrop=function(e){if(!boite||boite===d)return;e.preventDefault();var surTitre=e.target.closest('.t');if(surTitre){boite.classList.add('sous');d.after(boite);}else{boite.classList.remove('sous');d.before(boite);}boite=null;};
+c.appendChild(d);});}
+communes();A.forEach(function(n){document.getElementById('sa').appendChild(chip(n,'A'))});B.forEach(function(n){document.getElementById('sb').appendChild(chip(n,'B'))});zone(document.getElementById('sa'));zone(document.getElementById('sb'));compter();</script></body></html>

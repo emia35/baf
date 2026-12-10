@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>C · Une colonne « épisode » fusionnée</title><style>
+:root{--ink:#2C2416;--slate:#3D4F6B;--paper:#F5F0E8;--card:#FDFAF4;--soft:#6B6152;--line:#D9D0C0;--line2:#E8E2D6;
+--sauge:#9AB5A8;--sauge-d:#567165;--sauge-p:#E4EDEA;--ocre-p:#F5E8C8;--ocre-d:#82692D;--prune:#8B5E6B;--prune-p:#EFE0E4;--rose-p:#F8E8E0;--rose-d:#A8503A;}
+*{box-sizing:border-box}
+body{margin:0;padding:14px;background:var(--paper);color:var(--ink);font:14px/1.45 system-ui,Segoe UI,sans-serif}
+h2{font-size:15px;margin:0 0 4px} p.i{margin:0 0 12px;color:var(--soft);font-size:13px;text-align:justify}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:5px 10px;color:var(--ink)}
+button.on{background:var(--sauge-p);border-color:var(--sauge-d);font-weight:700}
+select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:3px 6px;background:#fff;max-width:100%}
+table{border-collapse:collapse;width:100%} th,td{padding:6px 8px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:middle}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--soft)}
+.pt{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.defil{overflow-x:auto}
+td.n{text-align:center;font:700 18px Georgia,serif;width:74px;border-right:3px solid var(--sauge)} td.n small{display:block;font:400 11px system-ui;color:var(--soft)} tr.fin td{border-bottom:3px solid var(--line)}</style></head><body><h2>C · Une colonne « épisode » fusionnée</h2><p class="i">Le tableau « Ranger chaque élément » du double codage. Les menus fonctionnent. Comment voit-on que des éléments appartiennent au même épisode ?</p><div class="card defil" id="z"></div><script>
+var D={"cats": [["Après une demande", "#C9A84C"], ["Temps d’attente", "#567165"], ["Passage de relais", "#8B5E6B"], ["Élément perturbateur", "#A8503A"]], "eps": [["3", "mar. 3 mars · 12h30", [["On lui demande de débarrasser", 0, 1], ["Fin du repas", 1, 1], ["Un collègue prend le relais", 2, 2]]], ["4", "mer. 4 mars · 09h15", [["On lui tend sa brosse à dents", 0, 0]]], ["5", "mer. 4 mars · 16h00", [["Un autre jeune allume et éteint la lumière", 3, 3], ["Il attend le goûter", 1, 1]]]]};
+function menu(i){var s='<select onchange="peindre(this)"><option value="">— pas de catégorie —</option>';
+D.cats.forEach(function(c,k){s+='<option value="'+k+'"'+(k===i?' selected':'')+'>'+c[0]+'</option>';});return s+'</select>';}
+function pastille(i){return '<span class="pt" style="background:'+(i===null?'#ccc':D.cats[i][1])+'"></span>';}
+function peindre(s){s.previousElementSibling.style.background=s.value===''?'#ccc':D.cats[+s.value][1];}
+function cellule(i){return pastille(i)+menu(i);}
+
+var h='<table><tr><th>Épisode</th><th>Élément</th><th>Codeur A</th><th>Codeur B</th></tr>';
+D.eps.forEach(function(e){e[2].forEach(function(x,i){h+='<tr'+(i===e[2].length-1?' class="fin"':'')+'>';
+if(!i)h+='<td class="n" rowspan="'+e[2].length+'">'+e[0]+'<small>'+e[1].split(' · ')[0]+'</small></td>';
+h+='<td>'+x[0]+'</td><td>'+cellule(x[1])+'</td><td>'+cellule(x[2])+'</td></tr>';});});
+document.getElementById('z').innerHTML=h+'</table>';
+</script></body></html>

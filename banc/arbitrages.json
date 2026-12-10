@@ -163,6 +163,104 @@
           ]
         }
       ]
+    },
+    {
+      "n": 3,
+      "date": "2026-12-10",
+      "titre": "Double codage : voir les éléments d’un même épisode",
+      "question": "Dans « Ranger chaque élément », comment repère-t-on que plusieurs lignes viennent du même épisode ?",
+      "statut": "ouvert",
+      "retenue": null,
+      "enLigne": null,
+      "options": [
+        {
+          "lettre": "A",
+          "titre": "Un bandeau par épisode",
+          "texte": "Un titre en couleur ouvre chaque épisode ; un clic le replie.",
+          "maquette": "03/A.html"
+        },
+        {
+          "lettre": "B",
+          "titre": "Une carte par épisode",
+          "texte": "Chaque épisode a son propre cadre. Le plus aéré, et le plus long à faire défiler.",
+          "maquette": "03/B.html"
+        },
+        {
+          "lettre": "C",
+          "titre": "Une colonne fusionnée",
+          "texte": "Le numéro de l’épisode couvre toutes ses lignes. Le plus compact.",
+          "maquette": "03/C.html"
+        }
+      ]
+    },
+    {
+      "n": 4,
+      "date": "2026-12-10",
+      "titre": "La typologie commune en faisant glisser",
+      "question": "Quelle disposition pour glisser les catégories des deux primo codages vers la typologie commune ?",
+      "statut": "ouvert",
+      "retenue": null,
+      "enLigne": null,
+      "options": [
+        {
+          "lettre": "A",
+          "titre": "Trois colonnes",
+          "texte": "A à gauche, la typologie commune au milieu, B à droite.",
+          "maquette": "04/A.html"
+        },
+        {
+          "lettre": "B",
+          "titre": "Une réserve en haut",
+          "texte": "Les catégories à classer restent visibles en haut de l’écran ; la typologie commune dessous, en pleine largeur.",
+          "maquette": "04/B.html"
+        }
+      ]
+    },
+    {
+      "n": 5,
+      "date": "2026-12-10",
+      "titre": "L’effet de l’intervention dans le tableau du double codage",
+      "question": "Comment voit-on et corrige-t-on « monte, rien, baisse » pendant le double codage ?",
+      "statut": "ouvert",
+      "retenue": null,
+      "enLigne": null,
+      "options": [
+        {
+          "lettre": "A",
+          "titre": "Une colonne à trois boutons",
+          "texte": "Les trois choix toujours visibles ; on voit d’un coup d’œil ce qui n’est pas noté.",
+          "maquette": "05/A.html"
+        },
+        {
+          "lettre": "B",
+          "titre": "Une étiquette",
+          "texte": "Plus discret : une étiquette à côté du texte, qu’un clic fait tourner.",
+          "maquette": "05/B.html"
+        }
+      ]
+    },
+    {
+      "n": 6,
+      "date": "2026-12-10",
+      "titre": "La synthèse : niveau de lecture, camembert et efficacité",
+      "question": "Comment présente-t-on l’efficacité de chaque catégorie d’intervention ?",
+      "statut": "ouvert",
+      "retenue": null,
+      "enLigne": null,
+      "options": [
+        {
+          "lettre": "A",
+          "titre": "Barres empilées",
+          "texte": "La part de monte, rien et baisse se lit à l’œil.",
+          "maquette": "06/A.html"
+        },
+        {
+          "lettre": "B",
+          "titre": "Tableau chiffré",
+          "texte": "Les nombres et le taux de baisse, avec un avertissement quand il y a trop peu d’interventions notées.",
+          "maquette": "06/B.html"
+        }
+      ]
     }
   ]
 }

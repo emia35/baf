@@ -4124,7 +4124,7 @@ body:not(.mode-admin) .admin-seul{display:none !important;}
 .banc-capture{display:block;overflow:hidden;border:1px solid var(--line);border-radius:10px;}
 .banc-capture img{display:block;width:100%;height:auto;}
 .banc-capture.banc-tel{align-self:center;width:100%;max-width:390px;}
-.banc-maquette{width:100%;height:520px;border:1px solid var(--line);border-radius:10px;background:#fff;}
+.banc-maquette{width:100%;height:640px;border:1px solid var(--line);border-radius:10px;background:#fff;}
 .banc-option > .bt{align-self:flex-start;}
 .banc-trancher{margin:12px 0 0;}
 .banc-decision{margin:14px 0 0;padding:12px 16px;border-radius:12px;background:var(--sauge-pale);}
@@ -7754,7 +7754,7 @@ window.addEventListener('drop', refuserFichierAdmin, true);
    banc/ du dépôt, chargés seulement en mode administrateur : la BAF des équipes n'en porte rien. Une option « direct »
    s'essaie dans la BAF elle-même (bouton « Essayer dans la BAF ») : « if (optionEssai(12) === 'B') … » là où elle s'affiche. */
 let BANC = null, bancErreur = '', bancChoisi = null;
-const bancReglages = {format: 'ordi', vue: 'cote', lettre: null};
+const bancReglages = {format: 'ordi', vue: null, lettre: null};   // vue null : une à la fois s'il y a des maquettes, côte à côte sinon
 function prefsBanc() { try { return JSON.parse(localStorage.getItem('baf-banc') || '{}'); } catch (e) { return {}; } }
 function ecrirePrefsBanc(p) { try { localStorage.setItem('baf-banc', JSON.stringify(p)); } catch (e) { /* rien */ } }
 // L'option qu'on essaie dans ce navigateur pour l'arbitrage n : celle qu'on préfère ; rien hors du mode administrateur.
@@ -7800,7 +7800,7 @@ function bancHtml(liste, choisi, prefs, reg, erreur) {
 function arbitrageHtml(a, pref, reg) {
   const formats = [['ordi', 'Ordinateur'], ['tel', 'Téléphone']].filter(([f]) => a.options.some(o => (o.captures || []).some(c => c.format === f)));
   const format = formats.some(([f]) => f === reg.format) ? reg.format : (formats[0] || [''])[0];
-  const uneSeule = reg.vue === 'une' && a.options.length > 1;
+  const uneSeule = a.options.length > 1 && (reg.vue === 'une' || (!reg.vue && a.options.some(o => o.maquette)));
   const montree = uneSeule ? (a.options.find(o => o.lettre === reg.lettre) || a.options[0]).lettre : null;
   const seg = (items, actif, fn) => '<div class="segment" role="group">' + items.map(([k, l]) => '<button type="button" class="' + (k === actif ? 'on' : '') + '" onclick="' + fn + '(\'' + k + '\')">' + l + '</button>').join('') + '</div>';
   const jour = new Date(a.date + 'T12:00:00');
@@ -24601,6 +24601,14 @@ function svgActiviteCode() {
 }
 
 const NOTES_VERSION = [
+  {
+    date: '2026-12-10',
+    version: 'v2026.12.10-1',
+    titre: "Quatre arbitrages au banc d'essai, après le premier double codage réel",
+    corps: `
+<p><b>Quatre maquettes cliquables à discuter à deux</b> (Arthur et Émilie), en mode administrateur, au banc d'essai : n° 3, voir les éléments d'un même épisode dans le tableau du double codage ; n° 4, construire la typologie commune en faisant glisser ; n° 5, voir et corriger « monte, rien, baisse » pendant le double codage ; n° 6, la synthèse par niveau, en histogramme ou en camembert, avec l'efficacité de chaque catégorie d'intervention. Les chiffres et les exemples y sont fictifs.</p>
+`
+  },
 
   {
     date: '2026-11-16',
