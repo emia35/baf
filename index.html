@@ -3980,6 +3980,14 @@ body.seq-selection .seq-case .seq-vide{display:none;}
 .tc-copie{padding:12px 14px;border-radius:var(--rayon-feuille);background:var(--sheet);box-shadow:var(--ombre-legere);}
 .tc-vide{padding:18px 22px;}
 .tc-partie{margin:18px 0 26px;}
+.tc-alerte{margin:0 0 10px;padding:8px 12px;border-radius:10px;background:var(--ocre-pale);color:var(--ink);font-size:13px;line-height:2;}
+.tc-alerte summary{cursor:pointer;}
+.tc-alerte button{cursor:pointer;border:0;font:inherit;font-size:12px;}
+.tc-cat.montree{background:var(--ocre-pale);}
+.tc-slot{height:6px;margin:-3px 0;border-radius:4px;}
+.tc-slot.dans-parent{margin-left:18px;}
+.tc-slot.vise{height:14px;margin:2px 0;background:var(--sauge);}
+.tc-catc-tete.vise{outline:2px dashed var(--sauge-deep);border-radius:8px;}
 .tc-typos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr);gap:12px;align-items:start;}
 /* Fenêtre réduite (passe 252) : les typologies l'une sous l'autre, le tableau défile de côté, les onglets passent à la ligne. */
 .cmp-onglets{flex-wrap:wrap;}
@@ -16631,6 +16639,25 @@ const _CONTROLES = [
       persist();
     }
   }},
+  {nom:'Passe 254 : la couleur commune passe à A et à B, l\'alerte liste les catégories pas encore reprises, la typologie commune se réordonne et change de famille', test: () => {
+    ensureM3();
+    const sauve = JSON.stringify(state.m3.categories), avantComp = state.comparaison, garde = window.persist;
+    try {
+      window.persist = () => {};
+      state.m3.categories.cp = {k1: {nom: 'Fuite', color: '#112233', items: [], sources: [{slot: 'A', id: 'a1'}]}, k2: {nom: 'Cris', color: '#445566', items: []}};
+      state.comparaison = {A: {nom: 'A', categories: {cp: {a1: {nom: 'Fuir', color: '#999999', items: ['x']}}}}, B: {nom: 'B', categories: {cp: {b1: {nom: 'Crier', color: '#888888', items: ['x']}, b2: {nom: 'Vide', items: []}}}}};
+      const coul = [couleurCopie('A', 'cp', 'a1'), couleurCopie('B', 'cp', 'b1')];
+      const reste = categoriesNonReprises('cp').map(x => x.slot + x.id).join(',');
+      cmpDeplacer('cp', 'k2', '', 'k1');
+      const ordre = Object.keys(state.m3.categories.cp).join(',');
+      cmpDeplacer('cp', 'k2', 'k1', '');
+      return _bancEgal('couleurs | à reprendre | ordre | famille', '#112233,#888888 | Bb1 | k2,k1 | k1',
+        [coul.join(','), reste, ordre, state.m3.categories.cp.k2.parent].join(' | '));
+    } finally {
+      window.persist = garde; state.m3.categories = JSON.parse(sauve);
+      if (avantComp === undefined) delete state.comparaison; else state.comparaison = avantComp;
+    }
+  }},
   {nom:'Export pour le bilan (passe 250) : un vrai .docx, le déclaratif en entier, les graphiques en images, un XML que Word sur téléphone accepte', test: () => {
     const evts = state.m2.evenements, sauve = evts.slice();
     const long = 'Début. ' + 'Une phrase du déclarant qui ne doit pas être coupée. '.repeat(6) + 'FIN.';
@@ -18781,6 +18808,8 @@ function changerCouleurCat(sousId, catId, couleur) {
   persist();
   renderM3Sous(sousId);
   renderM3Tabs();
+  const zone = document.getElementById('cmp-zone');
+  if (zone && zone.offsetParent) renderComparateur();
 }
 
 function ajouterCategorie() {
@@ -23780,9 +23809,46 @@ function renommerCopieCodage(slot, nom) {
 function cmpChangerSous(sousId) { cmpSous = sousId; renderComparateur(); }
 function cmpChangerFiltre(filtre) { cmpFiltre = filtre; renderComparateur(); }
 
-function puceCatCmp(cats, catId) {
+function couleurCopie(slot, sousId, idCopie) {
+  const c = ((state.m3.categories || {})[sousId] || {})[versC(sousId, slot, idCopie)[0]];
+  return (c && c.color) || (catsCopie(slot, sousId)[idCopie] || {}).color || '#3D4F6B';
+}
+// Les catégories de A et de B qui portent des éléments et ne mènent encore à aucune catégorie commune.
+function categoriesNonReprises(sousId) {
+  const out = [];
+  ['A', 'B'].forEach(slot => {
+    const cats = catsCopie(slot, sousId);
+    Object.keys(cats).forEach(id => { if (cats[id] && cats[id].nom && (cats[id].items || []).length && !versC(sousId, slot, id).length) out.push({slot, id, nom: cats[id].nom}); });
+  });
+  return out;
+}
+function montrerCatCopie(slot, idCopie) {
+  const el = [...document.querySelectorAll('#cmp-zone .tc-cat')].find(x => x.dataset.slot === slot && x.dataset.cat === idCopie);
+  if (!el) return;
+  el.scrollIntoView({block: 'center', behavior: 'smooth'});
+  el.classList.add('montree');
+  setTimeout(() => el.classList.remove('montree'), 2200);
+}
+// Réordonner la typologie commune, ou changer une catégorie de famille, en la faisant glisser par sa poignée.
+function cmpDeplacer(sousId, catId, parentId, avantId) {
+  if (catId === parentId || catId === avantId) return false;
+  const ok = deplacerCat(sousId, catId, parentId || null, avantId || null);
+  renderComparateur();
+  return ok;
+}
+function cmpSurvol(ev) { if (!catGlisse) return; ev.preventDefault(); ev.stopPropagation(); ev.currentTarget.classList.add('vise'); }
+function cmpQuitter(ev) { ev.currentTarget.classList.remove('vise'); }
+function cmpDeposer(ev, parentId, avantId) {
+  if (!catGlisse) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const g = catGlisse;
+  catGlisse = null;
+  cmpDeplacer(g.sousId, g.catId, parentId, avantId);
+}
+function puceCatCmp(cats, catId, couleur) {
   const cat = cats[catId];
-  return '<span class="cmp-chip" style="background:' + esc((cat && cat.color) || '#3D4F6B') + ';color:' + texteSurCouleur((cat && cat.color) || '#3D4F6B') + ';">' +
+  const coul = couleur || (cat && cat.color) || '#3D4F6B';
+  return '<span class="cmp-chip" style="background:' + esc(coul) + ';color:' + texteSurCouleur(coul) + ';">' +
     esc(cheminCatDans(cats, catId)) + '</span>';
 }
 
@@ -24178,8 +24244,8 @@ function renderComparateur() {
     const racines = ids.filter(id => !cats[id].parent || ids.indexOf(cats[id].parent) < 0);
     const ligne = (id, sous) => {
       const cat = cats[id], vers = versC(sousId, slot, id), cible = vers.length ? catsS[vers[0]] : null;
-      return '<div class="tc-cat' + (sous ? ' sous' : '') + (cible ? ' reprise' : '') + '">' +
-        '<span class="tc-pastille" style="background:' + esc(cat.color || '#3D4F6B') + '"></span>' +
+      return '<div class="tc-cat' + (sous ? ' sous' : '') + (cible ? ' reprise' : '') + '" data-slot="' + slot + '" data-cat="' + esc(id) + '">' +
+        '<span class="tc-pastille" style="background:' + esc(couleurCopie(slot, sousId, id)) + '"></span>' +
         '<span class="tc-nom">' + esc(cat.nom) + '</span><span class="tc-n" title="éléments rangés par ' + esc(c.nom) + '">' + (n[id] || 0) + '</span>' +
         '<button type="button" class="tc-vers" aria-haspopup="menu" aria-label="Reprendre « ' + esc(cat.nom) + ' » dans la typologie commune" onclick="menuVersC(this,' + jsArg(slot) + ',' + jsArg(sousId) + ',' + jsArg(id) + ')">' +
           (cible ? '<span class="tc-pastille" style="background:' + esc(cible.color || '#3D4F6B') + '"></span>→ ' + esc(cible.nom) : '→ C') + ' ▾</button></div>' +
@@ -24199,8 +24265,13 @@ function renderComparateur() {
         '<span class="tc-source">' + s.slot + ' · ' + esc(catsCopie(s.slot, sousId)[s.id].nom) +
         '<button type="button" class="tc-x" title="Ne plus relier" aria-label="Ne plus relier ' + s.slot + ' · ' + esc(catsCopie(s.slot, sousId)[s.id].nom) + '" ' +
           'onclick="cmpDelierSource(' + jsArg(sousId) + ',' + jsArg(id) + ',' + jsArg(s.slot) + ',' + jsArg(s.id) + ')">×</button></span>').join('');
-      return '<div class="tc-catc' + (sous ? ' sous' : '') + '">' +
-        '<div class="tc-catc-tete"><span class="tc-pastille" style="background:' + esc(c.color || '#3D4F6B') + '"></span>' +
+      const parent = sous ? c.parent : '';
+      return '<div class="tc-slot' + (sous ? ' dans-parent' : '') + '" ondragover="cmpSurvol(event)" ondragleave="cmpQuitter(event)" ondrop="cmpDeposer(event,' + jsArg(parent || '') + ',' + jsArg(id) + ')"></div>' +
+        '<div class="tc-catc' + (sous ? ' sous' : '') + '">' +
+        '<div class="tc-catc-tete"' + (sous ? '' : ' ondragover="cmpSurvol(event)" ondragleave="cmpQuitter(event)" ondrop="cmpDeposer(event,' + jsArg(id) + ',\'\')"') + '>' +
+          '<span class="m3-cat-poignee tc-poignee" role="button" tabindex="0" draggable="true" aria-label="Déplacer « ' + esc(c.nom) + ' »" title="Glisser pour changer l\'ordre ; déposer sur le nom d\'une autre catégorie pour en faire une sous-catégorie. Au clavier : ↑ ↓ → ←." ' +
+            'ondragstart="glisserCat(event,' + jsArg(sousId) + ',' + jsArg(id) + ')" ondragend="finGlisserCat()" onkeydown="clavierCat(event,' + jsArg(sousId) + ',' + jsArg(id) + '); renderComparateur()">⠿</span>' +
+          '<button type="button" class="m3-cat-color" style="background:' + esc(c.color || '#3D4F6B') + '" title="Changer la couleur" aria-label="Changer la couleur de « ' + esc(c.nom) + ' »" onclick="ouvrirPaletteCat(' + jsArg(sousId) + ',' + jsArg(id) + ',this,event)"></button>' +
           '<input class="tc-catc-nom" value="' + esc(c.nom) + '" aria-label="Nom de la catégorie" onchange="cmpRenommerC(' + jsArg(sousId) + ',' + jsArg(id) + ',this.value)">' +
           '<span class="tc-n" title="éléments rangés dans la typologie commune">' + (n[id] || 0) + '</span>' +
           (sous ? '' : '<button type="button" class="tc-bt" title="Ajouter une sous-catégorie" aria-label="Ajouter une sous-catégorie à « ' + esc(c.nom) + ' »" onclick="cmpNouvelleCatC(' + jsArg(sousId) + ',' + jsArg(id) + ')">＋</button>') +
@@ -24211,7 +24282,7 @@ function renderComparateur() {
       '</div>' + (sous ? '' : ids.filter(k => catsS[k].parent === id).map(k => bloc(k, true)).join(''));
     };
     return '<div class="tc-col tc-col-c"><div class="tc-col-tete"><span class="cmp-slot-lettre tc-lettre-c">C</span>La typologie commune</div>' +
-      (racines.length ? racines.map(id => bloc(id, false)).join('')
+      (racines.length ? racines.map(id => bloc(id, false)).join('') + '<div class="tc-slot" ondragover="cmpSurvol(event)" ondragleave="cmpQuitter(event)" ondrop="cmpDeposer(event,\'\',\'\')"></div>'
         : '<p class="discret">Vide pour l\'instant. Reprenez une catégorie de A ou de B (« → C »), ou écrivez-en une.</p>') +
       '<button type="button" class="bt tc-ajout" onclick="cmpNouvelleCatC(' + jsArg(sousId) + ',null)">＋ Nouvelle catégorie</button></div>';
   };
@@ -24258,7 +24329,7 @@ function renderComparateur() {
     }
     if (autre) return '<td class="cmp-cell cmp-copie"><span class="cmp-rien">Découpé autrement (ancienne méthode) : pas de correspondance</span></td>';
     const cats = catsCopie(slot, sousId);
-    return '<td class="cmp-cell cmp-copie">' + (ids.length ? ids.map(id => puceCatCmp(cats, id)).join('') : '<span class="cmp-rien">Non catégorisé</span>') + '</td>';
+    return '<td class="cmp-cell cmp-copie">' + (ids.length ? ids.map(id => puceCatCmp(cats, id, couleurCopie(slot, sousId, id))).join('') : '<span class="cmp-rien">Non catégorisé</span>') + '</td>';
   };
   const celluleC = (item, l) => {
     const conf = !!marques[item.id] && l.s.length;
@@ -24291,12 +24362,18 @@ function renderComparateur() {
   // Chaque geste redessine la page : sans ça, le tableau remonterait en haut à chaque clic.
   const tableauAvant = zone.querySelector('.cmp-wrap');
   const hautAvant = tableauAvant && zone.dataset.vue === sousId + '|' + cmpFiltre ? tableauAvant.scrollTop : 0;
+  const alerteNonReprises = () => {
+    const l = categoriesNonReprises(sousId);
+    if (!l.length) return '';
+    return '<details class="tc-alerte"><summary><b>⚠ ' + l.length + ' catégorie' + (l.length > 1 ? 's' : '') + ' de A ou B pas encore dans la typologie commune</b></summary>' +
+      l.map(x => '<button type="button" class="tc-source" onclick="montrerCatCopie(' + jsArg(x.slot) + ',' + jsArg(x.id) + ')">' + x.slot + ' · ' + esc(x.nom) + '</button>').join(' ') + '</details>';
+  };
   const restes = resteAMettreEnCommun();
   const nRestes = restes.reduce((n, x) => n + x.n, 0);
   const fin = '<div class="cmp-fin"><span class="discret">' + (nRestes ? nRestes + ' élément' + (nRestes > 1 ? 's' : '') + ' encore sans catégorie commune' : '✓ Tout est rangé dans la typologie commune') + '</span>' +
     '<button type="button" class="bt cmp-terminer' + (nRestes ? ' grise" aria-disabled="true' : ' plein') + '" onclick="demanderFinMiseEnCommun()">🏁 Terminer la mise en commun</button></div>';
   zone.innerHTML = copies + fin + onglets +
-    '<section class="tc-partie"><div class="surtitre">1 · Les typologies</div>' +
+    '<section class="tc-partie"><div class="surtitre">1 · Les typologies</div>' + alerteNonReprises() +
       '<div class="tc-typos">' + listeCopie('A') + colonneC() + listeCopie('B') + '</div></section>' +
     '<section class="tc-partie"><div class="surtitre">2 · Ranger chaque élément dans la typologie commune</div>' + barre +
       (nAConfirmer ? '<p class="cmp-legende"><span class="cmp-chip a-confirmer tc-legende-chip">pré-rangé</span> à confirmer</p>' : '') +
@@ -24799,6 +24876,15 @@ function svgActiviteCode() {
 }
 
 const NOTES_VERSION = [
+  {
+    date: '2026-12-10',
+    version: 'v2026.12.10-4',
+    titre: "Typologie commune : on la range à la main",
+    corps: `
+<p><b>Dans la mise en commun</b> (Arthur et Émilie), chaque catégorie commune se déplace par sa poignée ⠿ : pour changer l'ordre, ou en la déposant sur le nom d'une autre pour en faire une sous-catégorie. Sa <b>couleur</b> se change d'un clic sur la pastille, et les catégories de A et de B qui y mènent prennent la même.</p>
+<p><b>Un bandeau replié compte les catégories de A ou de B pas encore reprises</b> ; un clic sur l'une d'elles la montre dans sa colonne.</p>
+`
+  },
   {
     date: '2026-12-10',
     version: 'v2026.12.10-3',
