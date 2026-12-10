@@ -4018,6 +4018,10 @@ body.seq-selection .seq-case .seq-vide{display:none;}
 .tc-vers{display:inline-flex;align-items:center;gap:5px;cursor:pointer;max-width:100%;padding:1px 4px;border:1px solid var(--line);border-radius:8px;background:transparent;font:inherit;font-size:11.5px;color:var(--slate);}
 .tc-catc{margin:0 0 8px;padding:8px 10px;border-radius:12px;background:var(--sheet);box-shadow:var(--ombre-legere);}
 .tc-catc.sous{margin-left:18px;}
+.tc-catc.sous.deux{margin-left:36px;}
+.tc-cat.sous.deux{padding-left:32px;}
+.recap-cat.enfant.deux{padding-left:32px;}
+.typo-cat.sous.deux{margin-left:36px;}
 .tc-catc-tete{display:flex;align-items:center;gap:6px;}
 .tc-catc-nom{flex:1;min-width:0;padding:2px 6px;border:1px solid transparent;border-radius:6px;background:transparent;font:700 13.5px var(--police-interface);color:var(--ink);}
 .tc-catc-nom:hover,.tc-catc-nom:focus{border-color:var(--line);background:var(--surface);}
@@ -7416,11 +7420,11 @@ function renderCategoriesRecap() {
     const cats = state.m3.categories[s.id] || {};
     const items = extraireItems(s.id).filter(it => !it.vide);
     const classes = items.filter(it => catDunItem(s.id, it.id).length > 0).length;
-    const ligne = (id, enfant) => '<div class="recap-cat' + (enfant ? ' enfant' : '') + '"><i style="background:' + esc(cats[id].color || '#999') + ';"></i><span>' + esc(cats[id].nom || 'sans nom') + '</span><span class="recap-n">' + (cats[id].items || []).length + '</span></div>';
+    const ligne = (id, enfant) => '<div class="recap-cat' + (enfant ? ' enfant' + (niveauDans(cats, id) > 1 ? ' deux' : '') : '') + '"><i style="background:' + esc(cats[id].color || '#999') + ';"></i><span>' + esc(cats[id].nom || 'sans nom') + '</span><span class="recap-n">' + (cats[id].items || []).length + '</span></div>';
     const racines = catsRacines(s.id).filter(id => cats[id]);
     return '<div class="recap-volet" style="--c:var(--vol-' + esc(s.couleur) + '-deep);"><div class="recap-volet-titre" onclick="changerSous(\'' + s.id + '\'); allerAnalyse(2);">' + esc(s.icon + ' ' + s.label) +
       '<span class="recap-n">' + classes + '/' + items.length + ' classés</span></div>' +
-      (racines.length ? racines.map(id => ligne(id, false) + catsEnfants(s.id, id).filter(c => cats[c]).map(c => ligne(c, true)).join('')).join('') : '<div class="seq-vide">Aucune catégorie.</div>') + '</div>';
+      (racines.length ? racines.map(id => ligne(id, false) + catsDescendants(s.id, id).filter(c => cats[c]).map(c => ligne(c, true)).join('')).join('') : '<div class="seq-vide">Aucune catégorie.</div>') + '</div>';
   }).join('');
 }
 
@@ -11238,7 +11242,7 @@ function histogrammeVolet(sous) {
 
   const lignes = [];
   catsRacines(sous.id).sort((a, b) => (a === NSP) - (b === NSP)).forEach(catId => {
-    [catId].concat(catsEnfants(sous.id, catId)).forEach((id, rang) => {
+    [catId].concat(catsDescendants(sous.id, catId)).forEach((id, rang) => {
       const cat = cats[id];
       if (!cat) return;
       const assignes = (cat.items || []).map(i => parId[i]).filter(Boolean);
@@ -11489,7 +11493,7 @@ function comptesVolet(sousId) {
   const presents = new Set(extraireItems(sousId).map(it => it.id));
   return catsRacines(sousId).map(id => {
     const vus = new Set();
-    [id].concat(catsEnfants(sousId, id)).forEach(c => ((cats[c] || {}).items || []).forEach(i => { if (presents.has(i)) vus.add(i); }));
+    [id].concat(catsDescendants(sousId, id)).forEach(c => ((cats[c] || {}).items || []).forEach(i => { if (presents.has(i)) vus.add(i); }));
     return {id, nom: (cats[id] || {}).nom || '', n: vus.size};
   }).filter(x => x.n > 0 && x.nom).sort((a, b) => b.n - a.n);
 }
@@ -12644,7 +12648,7 @@ function typologiePourExport() {
       const c = cats[id];
       const els = (c.items || []).map(i => parId[i]).filter(Boolean);
       els.forEach(e => ranges.add(e.id));
-      let h = '<p class="typo-cat' + (sous ? ' sous' : '') + '"><b>' + esc(c.nom) + '</b> <span class="discret">· ' + els.length + ' élément' + (els.length > 1 ? 's' : '') + '</span>' +
+      let h = '<p class="typo-cat' + (sous ? ' sous' + (niveauDans(cats, id) > 1 ? ' deux' : '') : '') + '"><b>' + esc(c.nom) + '</b> <span class="discret">· ' + els.length + ' élément' + (els.length > 1 ? 's' : '') + '</span>' +
         (c.definition ? '<br><i>' + esc(c.definition) + '</i>' : '') + '</p>';
       if (els.length) h += '<ul class="typo-elements">' + els.map(e => '<li><span class="discret">' + esc(etiq[e.id] || 'Ép. ' + (e.evtIdx + 1)) + '</span> ' + esc(e.texte || '') + '</li>').join('') + '</ul>';
       ids.filter(k => cats[k].parent === id).forEach(k => { h += bloc(k, true); });
@@ -14382,8 +14386,8 @@ const _CONTROLES = [
       deplacerCat('cp', 'c', null, 'a'); v.push(vue());                       // C devant A
       deplacerCat('cp', 'b', 'c', null); v.push(vue());                       // B dans C
       const couleur = cats.b.color === '#333333' && cats.b.items[0] === 'x';  // elle prend la couleur de C et garde ses éléments
-      const refus1 = deplacerCat('cp', 'a', 'c', null);                       // A a déjà une sous-catégorie : refus
-      const refus2 = deplacerCat('cp', 'c', 'b', null);                       // B est déjà une sous-catégorie : refus
+      const refus1 = deplacerCat('cp', 'a', 'b', null);                       // A a une sous-catégorie, B est au 2e niveau : un 4e niveau, refus
+      const refus2 = deplacerCat('cp', 'c', 'b', null);                       // B est dans C : C ne peut pas s'y ranger, refus
       v.push(vue());
       deplacerCat('cp', 'd', null, 'c'); v.push(vue());                       // D sort de A, devant C
       deplacerCat('cp', 'a', 'c', null); v.push(vue());                       // A (sans sous-catégorie) dans C
@@ -16777,6 +16781,23 @@ const _CONTROLES = [
       if (avantComp === undefined) delete state.comparaison; else state.comparaison = avantComp;
     }
   }},
+  {nom:'Passe 257 : trois niveaux de catégories (chemin complet, déplacement borné) et regroupement à la demande des préfixes « X - … »', test: () => {
+    ensureM3();
+    const sauve = JSON.stringify(state.m3), garde = window.persist;
+    try {
+      window.persist = () => {};
+      state.m3.categories = {cp: {a: {nom: 'Sensoriel', items: []}, b: {nom: 'Hypo - visuel', parent: 'a', items: ['x']}, c: {nom: 'Hypo - sonore', parent: 'a', items: []}}, contexte: {}, antecedents: {}, consequences: {}, interventions: {}};
+      const propose = prefixesARegrouper('cp').map(g => g.nom + ':' + g.ids.length).join(',');
+      regrouperPrefixe('cp', prefixesARegrouper('cp')[0].cle, true);
+      const cats = state.m3.categories.cp;
+      const chemin = cheminCat('cp', 'b');
+      const trop = motifRefusDeplacement('cp', 'a', 'b') !== '';
+      cats.d = {nom: 'Autre', items: []};
+      const quatre = motifRefusDeplacement('cp', 'a', 'd') !== '', feuille = motifRefusDeplacement('cp', 'd', 'b') !== '';
+      return _bancEgal('proposé | chemin | pas dans sa descendance | pas quatre niveaux | rien sous une feuille', 'Hypo:2 | Sensoriel › Hypo › Visuel | true | true | true',
+        [propose, chemin, trop, quatre, feuille].join(' | '));
+    } finally { window.persist = garde; state.m3 = JSON.parse(sauve); }
+  }},
   {nom:'Export pour le bilan (passe 250) : un vrai .docx, le déclaratif en entier, les graphiques en images, un XML que Word sur téléphone accepte', test: () => {
     const evts = state.m2.evenements, sauve = evts.slice();
     const long = 'Début. ' + 'Une phrase du déclarant qui ne doit pas être coupée. '.repeat(6) + 'FIN.';
@@ -17523,6 +17544,44 @@ function exclusiviteNsp(cats, itemId, catId) {
     if (id !== catId && (id === NSP || catId === NSP)) cats[id].items = (cats[id].items || []).filter(i => i !== itemId);
   });
 }
+/* Avant le troisième niveau, on l'écrivait dans le nom : « Hypostimulation - visuelle ». La BAF propose de regrouper les
+   catégories voisines qui partagent un tel préfixe ; jamais sans le demander. */
+function prefixesARegrouper(sousId) {
+  const cats = (state.m3.categories || {})[sousId] || {}, groupes = {};
+  Object.keys(cats).forEach(id => {
+    const c = cats[id], m = /^(.{3,}?)\s+[-–—:]\s+(.+)$/.exec(String(c.nom || '').trim());
+    if (!m || c.ref || id === NSP) return;
+    const parent = c.parent && cats[c.parent] ? c.parent : '';
+    if ((parent ? niveauDans(cats, parent) + 1 : 0) + 1 + hauteurDans(cats, id) > NIVEAU_MAX) return;
+    const cle = parent + '|' + normNomCat(m[1]);
+    (groupes[cle] = groupes[cle] || {cle, parent, nom: m[1].trim(), ids: []}).ids.push(id);
+  });
+  return Object.values(groupes).filter(g => g.ids.length > 1);
+}
+function regrouperPrefixe(sousId, cle, sansDemande) {
+  const g = prefixesARegrouper(sousId).find(x => x.cle === cle);
+  if (!g) return false;
+  const cats = state.m3.categories[sousId];
+  if (!sansDemande && !confirm('Regrouper ' + g.ids.length + ' catégories sous « ' + g.nom + ' » ?\n\n' + g.ids.map(id => '· ' + cats[id].nom).join('\n') + '\n\nElles deviennent ses sous-catégories, sans le préfixe. Leurs éléments les suivent.')) return false;
+  const mere = trouverOuCreerCat(sousId, g.nom, g.parent || null);
+  g.ids.forEach(id => {
+    cats[id].nom = cats[id].nom.replace(/^.{3,}?\s+[-–—:]\s+/, '').replace(/^(\p{Ll})/u, c => c.toUpperCase());
+    cats[id].parent = mere;
+  });
+  // L'ordre : chaque sous-catégorie juste après sa catégorie.
+  const ordre = Object.keys(cats).filter(id => g.ids.indexOf(id) === -1);
+  const bloc = g.ids.reduce((l, id) => l.concat(id, descendantsDans(cats, id)), []);
+  const reste = ordre.filter(id => bloc.indexOf(id) === -1);
+  Array.prototype.splice.apply(reste, [reste.indexOf(mere) + 1, 0].concat(bloc));
+  const gardees = {};
+  reste.forEach(id => { gardees[id] = cats[id]; });
+  Object.keys(cats).forEach(id => { delete cats[id]; });
+  Object.assign(cats, gardees);
+  synchroniserCatsLiees();
+  persist();
+  if (!sansDemande) { renderM3Sous(sousId); renderM3Tabs(); }
+  return true;
+}
 // Les catégories faites à la main avant qu'elle existe : on propose de les y verser, jamais sans le demander.
 function catsAVerserDansNsp(sousId) {
   const cats = (state.m3.categories || {})[sousId] || {};
@@ -17859,7 +17918,7 @@ function sectionPlusTot(sousId, itemId, item) {
   };
   const ouvert = (item && item.suggestion) || actives.some(id => cats[id] && cats[id].ref);
   return '<details class="m3-assign-plustot"' + (ouvert ? ' open' : '') + '><summary>Précédé d\'un CD de la même journée…</summary><div class="m3-assign-list">' +
-    racines.map(r => ligne(r, false) + catsEnfants('cp', r).map(e => ligne(e, true)).join('')).join('') + '</div></details>';
+    racines.map(r => ligne(r, false) + catsDescendants('cp', r).map(e => ligne(e, true)).join('')).join('') + '</div></details>';
 }
 function assignerPlusTot(itemId, cpCatId) {
   const id = assurerCatLiee(cpCatId);
@@ -18421,16 +18480,17 @@ function renderM3Sous(sousId) {
   if (nbCats === 0) {
     catsEl.innerHTML = `<div class="event-empty">Aucune catégorie créée. Cliquez sur "Ajouter une catégorie" pour commencer.</div>`;
   } else {
-    const blocCat = (catId, idx, estEnfant) => {
+    const blocCat = (catId, idx, niveau) => {
+      const estEnfant = niveau > 0;
       const cat = cats[catId];
       if (!cat) return '';
       const catItems = (cat.items || []).map(itemId => items.find(it => it.id === itemId)).filter(Boolean).filter(it => !(it.tag === 'plus-tot' && it.couvert) && !it.jumeau);
       const color = cat.color || catColorFor(idx);
-      const enfants = estEnfant ? [] : catsEnfants(sousId, catId);
+      const enfants = niveau >= NIVEAU_MAX ? [] : catsEnfants(sousId, catId);
       const nEnfants = enfants.length;
       const compte = catItems.length + ' élément' + (catItems.length > 1 ? 's' : '') +
         (cat.replie && nEnfants ? ', ' + nEnfants + ' sous-catégorie' + (nEnfants > 1 ? 's' : '') : '');
-      return `<div class="m3-cat${estEnfant?' m3-cat-enfant':''}${cat.replie?' replie':''}" id="mcat-${catId}" ${estEnfant ? 'ondragover="survolCatEnfant(event)"' : 'ondragover="survolCatDans(event,\'' + catId + '\')" ondragleave="quitterCatDans(event)" ondrop="deposerCatDans(event,\'' + catId + '\')"'}>
+      return `<div class="m3-cat${estEnfant?' m3-cat-enfant':''}${cat.replie?' replie':''}" id="mcat-${catId}" ${niveau >= NIVEAU_MAX ? 'ondragover="survolCatEnfant(event)"' : 'ondragover="survolCatDans(event,\'' + catId + '\')" ondragleave="quitterCatDans(event)" ondrop="deposerCatDans(event,\'' + catId + '\')"'}>
         <div class="m3-cat-header">
           <span class="m3-cat-poignee no-print" role="button" tabindex="0" draggable="true" aria-label="Déplacer cette catégorie"
             title="Glisser pour changer l'ordre, ou le déposer sur une autre catégorie pour en faire une sous-catégorie. Au clavier : ↑ ↓ pour monter ou descendre, → pour la ranger dans la catégorie du dessus, ← pour la sortir."
@@ -18441,7 +18501,7 @@ function renderM3Sous(sousId) {
             onchange="renommerCat('${sousId}','${catId}',this.value)"
             placeholder="${estEnfant ? 'Nom de la sous-catégorie' : 'Nom de la catégorie'}">
           <span class="m3-cat-count">${compte}</span>
-          ${estEnfant || cat.ref ? '' : `<button class="m3-cat-del" onclick="ajouterSousCategorie('${sousId}','${catId}')" title="Ajouter une sous-catégorie" style="color:var(--sauge-deep);">＋</button>`}
+          ${niveau >= NIVEAU_MAX || cat.ref ? '' : `<button class="m3-cat-del" onclick="ajouterSousCategorie('${sousId}','${catId}')" title="Ajouter une sous-catégorie" style="color:var(--sauge-deep);">＋</button>`}
           <button class="m3-cat-del" onclick="supprimerCat('${sousId}','${catId}')" title="Supprimer cette catégorie">✕</button>
         </div>
         ${cat.definition ? '<input class="m3-cat-def" value="' + esc(cat.definition) + '" aria-label="Définition de la catégorie" title="Sa définition, écrite à la mise en commun : modifiable" onchange="definirCat(\'' + sousId + '\',\'' + catId + '\',this.value)">' : ''}
@@ -18455,13 +18515,14 @@ function renderM3Sous(sousId) {
               </span>`).join('')
           }
         </div>
-        ${enfants.map((e, j) => slotCat(catId, e) + blocCat(e, idx + j + 1, true)).join('') + (enfants.length ? slotCat(catId, null) : '')}
+        ${enfants.map((e, j) => slotCat(catId, e) + blocCat(e, idx + j + 1, niveau + 1)).join('') + (enfants.length ? slotCat(catId, null) : '')}
       </div>`;
     };
     // Les « emplacements » entre les cartes servent à glisser ; inutiles s'il n'y a qu'une catégorie.
     const plusieurs = nbCats > 1;
-    catsEl.innerHTML = racines.map((catId, idx) => (plusieurs ? slotCat(null, catId) : '') + blocCat(catId, idx, false)).join('') + (plusieurs ? slotCat(null, null) : '');
+    catsEl.innerHTML = racines.map((catId, idx) => (plusieurs ? slotCat(null, catId) : '') + blocCat(catId, idx, 0)).join('') + (plusieurs ? slotCat(null, null) : '');
   }
+  prefixesARegrouper(sousId).forEach(g => catsEl.insertAdjacentHTML('afterbegin', '<button type="button" class="bt-lien m3-regrouper" data-cle="' + esc(g.cle) + '" onclick="regrouperPrefixe(\'' + sousId + '\', this.dataset.cle)">⤵ Regrouper les ' + g.ids.length + ' catégories « ' + esc(g.nom) + ' - … » sous « ' + esc(g.nom) + ' »</button>'));
   // « Ne sait pas », toujours en dernier, la même dans tous les volets.
   const nspItems = ((cats[NSP] || {}).items || []).map(i => items.find(it => it.id === i)).filter(Boolean);
   catsEl.insertAdjacentHTML('beforeend', '<div class="m3-cat m3-cat-nsp" id="mcat-nsp"><div class="m3-cat-header"><span class="m3-cat-color" style="background:#8C8475" aria-hidden="true"></span><b>Ne sait pas</b><span class="m3-cat-count">' + nspItems.length + ' élément' + (nspItems.length > 1 ? 's' : '') + '</span></div>' +
@@ -18506,19 +18567,28 @@ function catsRacines(sousId) {
   const cats = state.m3.categories[sousId] || {};
   return Object.keys(cats).filter(id => !cats[id].parent || !cats[cats[id].parent]);
 }
+// Trois niveaux : une catégorie, ses sous-catégories, et leurs sous-sous-catégories (passe 257).
+const NIVEAU_MAX = 2;
+function niveauDans(cats, catId) {
+  let n = 0, c = cats[catId];
+  while (c && c.parent && cats[c.parent] && n < 6) { c = cats[c.parent]; n++; }
+  return n;
+}
+function descendantsDans(cats, catId, prof) {
+  if ((prof || 0) > 4) return [];
+  return Object.keys(cats).filter(id => cats[id].parent === catId).reduce((l, id) => l.concat(id, descendantsDans(cats, id, (prof || 0) + 1)), []);
+}
+function hauteurDans(cats, catId) { return descendantsDans(cats, catId).reduce((h, id) => Math.max(h, niveauDans(cats, id) - niveauDans(cats, catId)), 0); }
+function catsDescendants(sousId, catId) { return descendantsDans((state.m3.categories || {})[sousId] || {}, catId); }
 function catsEnfants(sousId, parentId) {
   const cats = state.m3.categories[sousId] || {};
   return Object.keys(cats).filter(id => cats[id].parent === parentId);
 }
 // "Taper › Contre un pair" — le chemin complet, pour les badges et les stats.
 function cheminCat(sousId, catId) {
-  const cats = state.m3.categories[sousId] || {};
-  const cat = cats[catId];
-  if (!cat) return '';
-  const parent = cat.parent && cats[cat.parent];
-  // « ¦ » sépare les clés des croisements (pistes, séquences) : il ne doit pas venir d'un nom (passe 195).
-  return String(parent ? `${parent.nom} › ${cat.nom}` : cat.nom).replace(/¦/g, '|');
+  return cheminCatDans(state.m3.categories[sousId] || {}, catId);
 }
+
 
 /* ── Changer l'ordre des catégories, les imbriquer (Arthur, 08/10/2026) ──────────
    Une catégorie se glisse par sa poignée ⠿ :
@@ -18540,8 +18610,8 @@ function motifRefusDeplacement(sousId, catId, parentId) {
   const parent = cats[parentId];
   if (!parent) return 'Catégorie introuvable.';
   if (parent.ref) return '« ' + parent.nom + ' » suit une catégorie de comportement : elle ne reçoit pas de sous-catégories.';
-  if (parent.parent && cats[parent.parent]) return '« ' + parent.nom + ' » est déjà une sous-catégorie : on s\'arrête à un niveau.';
-  if (catsEnfants(sousId, catId).length) return '« ' + cat.nom + ' » a déjà des sous-catégories : on s\'arrête à un niveau. Déplacez d\'abord ses sous-catégories.';
+  if (catsDescendants(sousId, catId).indexOf(parentId) !== -1) return 'Une catégorie ne peut pas se ranger dans une de ses sous-catégories.';
+  if (niveauDans(cats, parentId) + 1 + hauteurDans(cats, catId) > NIVEAU_MAX) return 'On s\'arrête à trois niveaux : « ' + cat.nom + ' » ne peut pas se ranger dans « ' + parent.nom + ' ».';
   return '';
 }
 
@@ -18553,13 +18623,14 @@ function deplacerCat(sousId, catId, parentId, avantId) {
   if (motif) { showToast(motif); return false; }
   const cat = cats[catId];
   const ancienParent = cat.parent && cats[cat.parent] ? cat.parent : null;
-  const bloc = [catId].concat(catsEnfants(sousId, catId));   // une catégorie emmène ses sous-catégories
+  const bloc = [catId].concat(catsDescendants(sousId, catId));   // une catégorie emmène ses sous-catégories
   const ordre = Object.keys(cats).filter(id => bloc.indexOf(id) === -1);
   let pos;
   if (avantId && ordre.indexOf(avantId) !== -1) pos = ordre.indexOf(avantId);
   else if (parentId) {
     const freres = catsEnfants(sousId, parentId).filter(id => id !== catId);
-    pos = ordre.indexOf(freres.length ? freres[freres.length - 1] : parentId) + 1;
+    const fin = freres.length ? freres[freres.length - 1] : parentId;
+    pos = [fin].concat(catsDescendants(sousId, fin)).reduce((m, id) => Math.max(m, ordre.indexOf(id)), 0) + 1;
   } else pos = ordre.length;
   Array.prototype.splice.apply(ordre, [pos, 0].concat(bloc));
   const gardees = {};
@@ -18675,7 +18746,8 @@ function ajouterSousCategorie(sousId, parentId) {
   ensureM3();
   const cats = state.m3.categories[sousId];
   const parent = cats[parentId];
-  if (!parent || parentId === NSP) return;
+  if (!parent || parentId === NSP || niveauDans(cats, parentId) >= NIVEAU_MAX) return;
+  delete parent.replie;
   const idx = Object.keys(cats).length;
   const catId = 'cat_' + Date.now() + '_' + Math.random().toString(36).slice(2,5);
   cats[catId] = {nom: 'Sous-catégorie', color: parent.color || catColorFor(idx), items: [], parent: parentId};
@@ -18716,13 +18788,13 @@ function assignPopupContent(sousId, itemId) {
             const cat = cats[id];
             if (!cat) return '';
             const isActive = activeCatIds.includes(id);
-            return `<button class="m3-assign-opt" style="${isActive?'background:var(--ocre-pale);color:var(--ocre-deep);':''}${estEnfant?'padding-left:26px;font-weight:500;':''}"
+            return `<button class="m3-assign-opt" style="${isActive?'background:var(--ocre-pale);color:var(--ocre-deep);':''}${estEnfant?'padding-left:' + (26 + 18 * (niveauDans(cats, id) - 1)) + 'px;font-weight:500;':''}"
               onclick="assignerItem('${sousId}','${itemId}','${id}')">
               <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${esc(couleurSure(cat.color)||'var(--ocre)')};margin-right:6px;vertical-align:middle;${estEnfant?'opacity:.55;':''}"></span>
               ${estEnfant ? '<span style="color:var(--ink-soft);">↳ </span>' : ''}${esc(cat.nom)}${isActive?' ✓':''}
             </button>`;
           };
-          return ligne(catId, false) + catsEnfants(sousId, catId).filter(e => !cats[e].ref).map(e => ligne(e, true)).join('');
+          return ligne(catId, false) + catsDescendants(sousId, catId).filter(e => !cats[e].ref).map(e => ligne(e, true)).join('');
         }).join('')
     }
     <button class="m3-assign-opt" style="${activeCatIds.includes(NSP)?'background:var(--ocre-pale);color:var(--ocre-deep);':''}border-top:1px dashed var(--line);" onclick="assignerItem('${sousId}','${itemId}','nsp')">
@@ -19008,7 +19080,7 @@ function changerCouleurCat(sousId, catId, couleur) {
   if (!cat) return;
   const ancienne = cat.color;
   cat.color = couleur;
-  Object.keys(cats).forEach(id => { if (cats[id].parent === catId && (!cats[id].color || cats[id].color === ancienne)) cats[id].color = couleur; });
+  descendantsDans(cats, catId).forEach(id => { if ( (!cats[id].color || cats[id].color === ancienne)) cats[id].color = couleur; });
   fermerPaletteCat();
   persist();
   renderM3Sous(sousId);
@@ -19052,7 +19124,7 @@ function renommerCat(sousId, catId, nom) {
 function supprimerCat(sousId, catId) {
   ensureM3();
   if (catId === NSP) return;
-  const enfants = catsEnfants(sousId, catId);
+  const enfants = catsDescendants(sousId, catId);
   const message = enfants.length > 0
     ? `Supprimer cette catégorie et ses ${enfants.length} sous-catégorie${enfants.length>1?'s':''} ? Les assignations seront perdues.`
     : 'Supprimer cette catégorie ? Les assignations seront perdues.';
@@ -19616,8 +19688,8 @@ function getCatsForSlot(sousM3Id) {
   const out = [];
   catsRacines(sousM3Id).filter(id => id !== NSP).forEach(id => {
     out.push({id, nom: cats[id].nom, color: cats[id].color || '#1F7A6C'});
-    catsEnfants(sousM3Id, id).forEach(e => {
-      out.push({id: e, nom: '   ↳ ' + cats[e].nom, color: cats[e].color || '#1F7A6C'});
+    catsDescendants(sousM3Id, id).forEach(e => {
+      out.push({id: e, nom: '   '.repeat(niveauDans(cats, e)) + '↳ ' + cats[e].nom, color: cats[e].color || '#1F7A6C'});
     });
   });
   return out;
@@ -23880,19 +23952,23 @@ function catsDeItemDans(cats, itemId) {
   return Object.keys(cats || {}).filter(id => (cats[id].items || []).includes(itemId));
 }
 function cheminCatDans(cats, catId) {
-  const cat = cats && cats[catId];
-  if (!cat) return '';
-  const parent = cat.parent && cats[cat.parent];
-  return String(parent ? parent.nom + ' › ' + cat.nom : cat.nom).replace(/¦/g, '|');
+  let c = cats && cats[catId];
+  const noms = [];
+  while (c && noms.length < 6) { noms.unshift(c.nom); c = c.parent && cats[c.parent]; }
+  // « ¦ » sépare les clés des croisements (pistes, séquences) : il ne doit pas venir d'un nom (passe 195).
+  return noms.join(' › ').replace(/¦/g, '|');
 }
+
 // Une sous-catégorie n'est pas la catégorie du même nom posée à la racine : on compare les chemins.
 function cleCodage(cats, itemId) {
   return catsDeItemDans(cats, itemId).map(id => {
-    const cat = cats[id];
-    const parent = cat.parent && cats[cat.parent];
-    return (parent ? normNomCat(parent.nom) + ' > ' : '') + normNomCat(cat.nom);
+    let c = cats[id];
+    const noms = [];
+    while (c && noms.length < 6) { noms.unshift(normNomCat(c.nom)); c = c.parent && cats[c.parent]; }
+    return noms.join(' > ');
   }).sort().join(' | ');
 }
+
 
 /* Pure : ce que dit une ligne du comparateur, sans rien afficher.
    catsA ou catsB à null = copie pas encore importée. */
@@ -24130,7 +24206,7 @@ function versCategorieC(slot, sousId, idCopie, cible) {
   if (cible === NSP) assurerNsp(sousId);
   if (!cible || cible === '__nouvelle') {
     const mere = source.parent ? versC(sousId, slot, source.parent)[0] : null;
-    catId = trouverOuCreerCat(sousId, source.nom, mere && !cats[mere].parent ? mere : null);
+    catId = trouverOuCreerCat(sousId, source.nom, mere && niveauDans(cats, mere) < NIVEAU_MAX ? mere : null);
   }
   if (!cats[catId]) return null;
   Object.keys(cats).forEach(id => {
@@ -24455,7 +24531,7 @@ function renderComparateur() {
     const racines = ids.filter(id => !cats[id].parent || ids.indexOf(cats[id].parent) < 0);
     const ligne = (id, sous) => {
       const cat = cats[id], vers = versC(sousId, slot, id), cible = vers.length ? catsS[vers[0]] : null;
-      return '<div class="tc-cat' + (sous ? ' sous' : '') + (cible ? ' reprise' : '') + '" data-slot="' + slot + '" data-cat="' + esc(id) + '">' +
+      return '<div class="tc-cat' + (sous ? ' sous' + (niveauDans(cats, id) > 1 ? ' deux' : '') : '') + (cible ? ' reprise' : '') + '" data-slot="' + slot + '" data-cat="' + esc(id) + '">' +
         '<span class="tc-pastille" style="background:' + esc(couleurCopie(slot, sousId, id)) + '"></span>' +
         '<span class="tc-nom">' + esc(cat.nom) + '</span><span class="tc-n" title="éléments rangés par ' + esc(c.nom) + '">' + (n[id] || 0) + '</span>' +
         '<button type="button" class="tc-vers" aria-haspopup="menu" aria-label="Reprendre « ' + esc(cat.nom) + ' » dans la typologie commune" onclick="menuVersC(this,' + jsArg(slot) + ',' + jsArg(sousId) + ',' + jsArg(id) + ')">' +
@@ -24478,20 +24554,21 @@ function renderComparateur() {
         '<button type="button" class="tc-x" title="Ne plus relier" aria-label="Ne plus relier ' + s.slot + ' · ' + esc(catsCopie(s.slot, sousId)[s.id].nom) + '" ' +
           'onclick="cmpDelierSource(' + jsArg(sousId) + ',' + jsArg(id) + ',' + jsArg(s.slot) + ',' + jsArg(s.id) + ')">×</button></span>').join('');
       const parent = sous ? c.parent : '';
+      const profond = niveauDans(catsS, id), feuille = profond >= NIVEAU_MAX;
       return '<div class="tc-slot' + (sous ? ' dans-parent' : '') + '" ondragover="cmpSurvol(event)" ondragleave="cmpQuitter(event)" ondrop="cmpDeposer(event,' + jsArg(parent || '') + ',' + jsArg(id) + ')"></div>' +
-        '<div class="tc-catc' + (sous ? ' sous' : '') + '">' +
-        '<div class="tc-catc-tete"' + (sous ? '' : ' ondragover="cmpSurvol(event)" ondragleave="cmpQuitter(event)" ondrop="cmpDeposer(event,' + jsArg(id) + ',\'\')"') + '>' +
+        '<div class="tc-catc' + (sous ? ' sous' + (profond > 1 ? ' deux' : '') : '') + '">' +
+        '<div class="tc-catc-tete"' + (feuille ? '' : ' ondragover="cmpSurvol(event)" ondragleave="cmpQuitter(event)" ondrop="cmpDeposer(event,' + jsArg(id) + ',\'\')"') + '>' +
           '<span class="m3-cat-poignee tc-poignee" role="button" tabindex="0" draggable="true" aria-label="Déplacer « ' + esc(c.nom) + ' »" title="Glisser pour changer l\'ordre ; déposer sur le nom d\'une autre catégorie pour en faire une sous-catégorie. Au clavier : ↑ ↓ → ←." ' +
             'ondragstart="glisserCat(event,' + jsArg(sousId) + ',' + jsArg(id) + ')" ondragend="finGlisserCat()" onkeydown="clavierCat(event,' + jsArg(sousId) + ',' + jsArg(id) + '); renderComparateur()">⠿</span>' +
           '<button type="button" class="m3-cat-color" style="background:' + esc(c.color || '#3D4F6B') + '" title="Changer la couleur" aria-label="Changer la couleur de « ' + esc(c.nom) + ' »" onclick="ouvrirPaletteCat(' + jsArg(sousId) + ',' + jsArg(id) + ',this,event)"></button>' +
           '<input class="tc-catc-nom" value="' + esc(c.nom) + '" aria-label="Nom de la catégorie" onchange="cmpRenommerC(' + jsArg(sousId) + ',' + jsArg(id) + ',this.value)">' +
           '<span class="tc-n" title="éléments rangés dans la typologie commune">' + (n[id] || 0) + '</span>' +
-          (sous ? '' : '<button type="button" class="tc-bt" title="Ajouter une sous-catégorie" aria-label="Ajouter une sous-catégorie à « ' + esc(c.nom) + ' »" onclick="cmpNouvelleCatC(' + jsArg(sousId) + ',' + jsArg(id) + ')">＋</button>') +
+          (feuille ? '' : '<button type="button" class="tc-bt" title="Ajouter une sous-catégorie" aria-label="Ajouter une sous-catégorie à « ' + esc(c.nom) + ' »" onclick="cmpNouvelleCatC(' + jsArg(sousId) + ',' + jsArg(id) + ')">＋</button>') +
           '<button type="button" class="tc-bt" title="Supprimer cette catégorie" aria-label="Supprimer « ' + esc(c.nom) + ' »" onclick="cmpSupprimerC(' + jsArg(sousId) + ',' + jsArg(id) + ')">✕</button></div>' +
         '<input class="tc-def" value="' + esc(c.definition || '') + '" placeholder="Sa définition, en une phrase" aria-label="Définition de « ' + esc(c.nom) + ' »" ' +
           'onchange="definirCat(' + jsArg(sousId) + ',' + jsArg(id) + ',this.value)">' +
         (sources ? '<div class="tc-sources">' + sources + '</div>' : '') +
-      '</div>' + (sous ? '' : ids.filter(k => catsS[k].parent === id).map(k => bloc(k, true)).join(''));
+      '</div>' + ids.filter(k => catsS[k].parent === id).map(k => bloc(k, true)).join('');
     };
     return '<div class="tc-col tc-col-c"><div class="tc-col-tete"><span class="cmp-slot-lettre tc-lettre-c">C</span>La typologie commune</div>' +
       (racines.length || nsp ? racines.map(id => bloc(id, false)).join('') + nsp + '<div class="tc-slot" ondragover="cmpSurvol(event)" ondragleave="cmpQuitter(event)" ondrop="cmpDeposer(event,\'\',\'\')"></div>'
@@ -25089,6 +25166,16 @@ function svgActiviteCode() {
 }
 
 const NOTES_VERSION = [
+  {
+    date: '2026-12-10',
+    version: 'v2026.12.10-7',
+    titre: "Trois niveaux de catégories",
+    corps: `
+<p><b>Une sous-catégorie peut avoir ses propres sous-catégories</b> (Arthur et Émilie) : avec le « ＋ », ou en glissant une catégorie sur une autre, dans Catégoriser comme dans la typologie commune. On s'arrête à trois niveaux. Le chemin complet (« Sensoriel › Hypostimulation › Visuelle ») se retrouve dans les listes, Interpréter et les documents.</p>
+<p>Là où vous aviez écrit le niveau dans le nom (« Hypostimulation - visuelle »), la BAF propose en haut de la liste de <b>regrouper ces catégories d'un clic</b>. Rien ne bouge sans votre accord.</p>
+<p>La lecture par niveau et les graphiques de la synthèse viendront après votre choix sur la maquette n° 6.</p>
+`
+  },
   {
     date: '2026-12-10',
     version: 'v2026.12.10-6',
